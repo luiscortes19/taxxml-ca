@@ -102,7 +102,7 @@
     "xmlSha1": "d6909444a2a6f45d0957b21ec78dd849344c2118",
     "errors": [],
     "warnings": [
-      "The Canadian Tax ID column is left out: CRA only takes it in files built to the 2027 schema (1-27-1), which this tool makes from December 22, 2026.",
+      "The Canadian Tax ID column is left out: CRA only takes it in files built to the 2027 schema (1-27-1), which this tool makes from December 23, 2026.",
       "Slips use more than one currency (USD, CAD) — the summary totals add them together as-is. Check them before filing."
     ]
   }

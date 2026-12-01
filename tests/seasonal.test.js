@@ -18,10 +18,10 @@ for (const [now, year] of [
   ['2027-03-31T12:00', 2026], ['2027-12-31T23:59', 2026], ['2028-01-01T00:00', 2027],
 ]) assert.strictEqual(defaultTaxYear(d(now)), year, now);
 
-// ---- target schema: 1-26-3 until CRA closes for the year-end (Dec 22 2026), 1-27-1 from then ----
+// ---- target schema: 1-26-3 until CRA closes for the year-end (Dec 23 2026), 1-27-1 from then ----
 for (const [now, schema] of [
-  ['2026-01-15T12:00', '1-26-3'], ['2026-10-26T12:00', '1-26-3'], ['2026-12-21T23:59', '1-26-3'],
-  ['2026-12-22T00:00', '1-27-1'], ['2027-01-11T00:00', '1-27-1'], ['2027-02-28T12:00', '1-27-1'],
+  ['2026-01-15T12:00', '1-26-3'], ['2026-10-26T12:00', '1-26-3'], ['2026-12-22T23:59', '1-26-3'],
+  ['2026-12-23T00:00', '1-27-1'], ['2027-01-11T00:00', '1-27-1'], ['2027-02-28T12:00', '1-27-1'],
 ]) assert.strictEqual(targetSchema(d(now)), schema, now);
 
 // ---- submission reference ID: return type + month letter + day + hour, at most 8 letters/digits ----
@@ -197,7 +197,7 @@ for (const [search, rt, source] of [
   for (const id of ['tax-year', 't5018-fiscal-year']) assert(!new RegExp(`id="${id}"[^>]*(value|placeholder)="20`).test(html), `${id} has no hard-coded year`);
   assert(!html.includes('MM0001') && !html.includes('placeholder="T1204A"'), 'no MM0001 hint, no T1204A placeholder');
   assert(html.includes('id="tx-repid"'), 'RepID field');
-  assert(html.includes('T619 2027V1 / T4 2027V1 / T1204 2027V1 / T5018 2027V1 / NR4 2027V1</strong> (CRA XML schema 1-27-1), which CRA accepts from January 11, 2027'), 'FAQ: 2027 versions');
+  assert(html.includes('T619 2027V1 / T4 2027V2 / T1204 2027V1 / T5018 2027V1 / NR4 2027V1</strong> (CRA XML schema 1-27-1), which CRA accepts from January 11, 2027'), 'FAQ: 2027 versions');
   assert(html.includes('1-27-1 for the 2027 filing season (accepted from January 11, 2027) and 1-26-3 until then'), 'hero claim');
 }
 

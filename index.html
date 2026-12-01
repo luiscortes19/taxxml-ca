@@ -451,7 +451,7 @@
       </details>
       <details class="faq-item">
         <summary>What CRA spec version does this support?</summary>
-        <p>Files you make from December 22, 2026 follow CRA's 2027 specifications, <strong>T619 2027V1 / T4 2027V1 / T1204 2027V1 / T5018 2027V1 / NR4 2027V1</strong> (CRA XML schema 1-27-1), which CRA accepts from January 11, 2027, normally for the 2026 tax year. Files made before then follow <strong>T619 2026V4 / T4 2026V4 / T1204 2026V3 / T5018 2026V3 / NR4 2026V3</strong> (schema 1-26-3), which CRA accepts until December 22, 2026. Only NR4 differs between the two: 2027 NR4 slips carry the recipient's Canadian tax identification number (Box 13). The tool's output is tested against both of CRA's published schema packages. CRA rejects empty optional tags, so the tool leaves out any optional field that's blank.</p>
+        <p>Files you make from December 23, 2026 follow CRA's 2027 specifications, <strong>T619 2027V1 / T4 2027V2 / T1204 2027V1 / T5018 2027V1 / NR4 2027V1</strong> (CRA XML schema 1-27-1), which CRA accepts from January 11, 2027, normally for the 2026 tax year. Files made before then follow <strong>T619 2026V4 / T4 2026V4 / T1204 2026V3 / T5018 2026V3 / NR4 2026V3</strong> (schema 1-26-3), which CRA accepts until December 22, 2026. Only NR4 differs between the two: 2027 NR4 slips carry the recipient's Canadian tax identification number (Box 13). The tool's output is tested against both of CRA's published schema packages. CRA rejects empty optional tags, so the tool leaves out any optional field that's blank.</p>
       </details>
       <details class="faq-item">
         <summary>How do I submit the XML to CRA?</summary>
@@ -506,14 +506,15 @@
       </div>
     </div>
     <div class="footer-bottom">
-      <p>&copy; 2026 TaxXML.ca. Built in Canada by <a href="https://avanza-automation.com" target="_blank" rel="noopener">AVANZA Business Automation</a>. Not affiliated with the Canada Revenue Agency.</p>
+      <p>&copy; <span data-year>2026</span> TaxXML.ca. Built in Canada by <a href="https://avanza-automation.com" target="_blank" rel="noopener">AVANZA Business Automation</a>. Not affiliated with the Canada Revenue Agency.</p>
+      <script>document.querySelectorAll('[data-year]').forEach(e => e.textContent = new Date().getFullYear());</script>
     </div>
   </footer>
 
   <!-- SheetJS for Excel parsing -->
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
   <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/lucide@1.85.0/dist/umd/lucide.min.js" integrity="sha384-Kh9++4udz4MtIkBms0wOR5+TTNeUgnyX9IGYS97DBMDkWmxB2AZrNmYowuxrBmKD" crossorigin="anonymous"></script>
   <script>lucide.createIcons();</script>
   <script src="js/validate.js"></script>
   <script src="js/app.js"></script>
