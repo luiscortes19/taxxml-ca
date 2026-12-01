@@ -2126,7 +2126,7 @@ function generateNR4XML() {
 
   const warnings = finishRows(issues, slipCount, 'recipient');
   if (!warnings) return;
-  if (!withCIN && columnMap.cin >= 0) warnings.push('The Canadian Tax ID column is left out: CRA only takes it in files built to the 2027 schema (1-27-1), which this tool makes from December 22, 2026.');
+  if (!withCIN && columnMap.cin >= 0) warnings.push('The Canadian Tax ID column is left out: CRA only takes it in files built to the 2027 schema (1-27-1), which this tool makes from December 23, 2026.');
   if (currencies.size > 1) warnings.push(`Slips use more than one currency (${[...currencies].join(', ')}) — the summary totals add them together as-is. Check them before filing.`);
 
   const pyAddr = document.getElementById('py-addr').value.trim();

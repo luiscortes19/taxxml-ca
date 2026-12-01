@@ -39,7 +39,7 @@
       {
         "@type": "Question",
         "name": "Which CRA XML schema does TaxXML use for NR4?",
-        "acceptedAnswer": { "@type": "Answer", "text": "For files made from December 22, 2026: CRA XML schema 1-27-1, T619 2027V1 and NR4 2027V1, which CRA accepts from January 11, 2027. Files made before then use schema 1-26-3 (T619 2026 and NR4 2026V3), accepted until December 22, 2026. It also follows CRA's rule that empty optional tags must be left out, because IFT rejects them." }
+        "acceptedAnswer": { "@type": "Answer", "text": "For files made from December 23, 2026: CRA XML schema 1-27-1, T619 2027V1 and NR4 2027V1, which CRA accepts from January 11, 2027. Files made before then use schema 1-26-3 (T619 2026 and NR4 2026V3), accepted until December 22, 2026. It also follows CRA's rule that empty optional tags must be left out, because IFT rejects them." }
       },
       {
         "@type": "Question",
@@ -82,7 +82,7 @@
 
   <main class="legal">
     <h1>Free NR4 XML generator for CRA</h1>
-    <p class="legal-updated">Built to CRA XML schema 1-27-1 (T619 2027V1, NR4 2027V1) for files made from December 22, 2026, and 1-26-3 (T619 2026, NR4 2026V3) before then</p>
+    <p class="legal-updated">Built to CRA XML schema 1-27-1 (T619 2027V1, NR4 2027V1) for files made from December 23, 2026, and 1-26-3 (T619 2026, NR4 2026V3) before then</p>
 
     <p>If you pay or credit amounts such as interest, dividends or pensions to non-residents of Canada, you report them on the NR4 information return: an NR4 slip for each recipient and an NR4 Summary. Those amounts are generally subject to Part XIII non-resident tax. The return is due no later than March 31 following the calendar year. TaxXML turns the NR4 spreadsheet you already have into the XML file CRA accepts through Internet File Transfer (IFT), in your browser, for free.</p>
     <div id="disclaimer" class="warnings-box" role="note">
@@ -101,7 +101,7 @@
     <p>You upload the file to IFT, which checks it against CRA's XML schema. Electronic filing is required once you file more than 5 slips of a type in a calendar year. Below that, it is optional but still accepted.</p>
 
     <h2>CRA XML specifications in plain terms</h2>
-    <p>TaxXML follows CRA's 2027 package, <strong>schema 1-27-1</strong> (<strong>T619 2027V1</strong> for the transmitter record and <strong>NR4 2027V1</strong> for the return), for files you make from December 22, 2026; CRA accepts it from January 11, 2027, normally for the 2026 tax year. Files made before then follow <strong>schema 1-26-3</strong> (T619 2026 and <strong>NR4 2026V3</strong>), which CRA accepts until December 22, 2026. The two differ for NR4: a 2027 slip must carry the recipient's Canadian tax identification number (Box 13), and a 2026 slip must not. The elements you will see most:</p>
+    <p>TaxXML follows CRA's 2027 package, <strong>schema 1-27-1</strong> (<strong>T619 2027V1</strong> for the transmitter record and <strong>NR4 2027V1</strong> for the return), for files you make from December 23, 2026; CRA accepts it from January 11, 2027, normally for the 2026 tax year. Files made before then follow <strong>schema 1-26-3</strong> (T619 2026 and <strong>NR4 2026V3</strong>), which CRA accepts until December 22, 2026. The two differ for NR4: a 2027 slip must carry the recipient's Canadian tax identification number (Box 13), and a 2026 slip must not. The elements you will see most:</p>
     <ul>
       <li><code>nr_acct_nbr</code>: the payer's non-resident account number, 3 letters and 6 digits, for example <code>NRA123456</code>. The same number goes on the summary and every slip.</li>
       <li><code>RCPNT_NM</code> or <code>ENTPRS_NM</code>: the recipient's name. Individuals and joint accounts use <code>RCPNT_NM</code>; corporations and everyone else use <code>ENTPRS_NM</code>.</li>
@@ -156,7 +156,7 @@
       </details>
       <details class="faq-item">
         <summary>Which CRA XML schema does TaxXML use for NR4?</summary>
-        <p>For files made from December 22, 2026: CRA XML schema <strong>1-27-1</strong>, T619 2027V1 and NR4 2027V1, which CRA accepts from January 11, 2027. Files made before then use schema 1-26-3 (T619 2026 and NR4 2026V3), accepted until December 22, 2026. It also follows CRA's rule that empty optional tags must be left out, because IFT rejects them.</p>
+        <p>For files made from December 23, 2026: CRA XML schema <strong>1-27-1</strong>, T619 2027V1 and NR4 2027V1, which CRA accepts from January 11, 2027. Files made before then use schema 1-26-3 (T619 2026 and NR4 2026V3), accepted until December 22, 2026. It also follows CRA's rule that empty optional tags must be left out, because IFT rejects them.</p>
       </details>
       <details class="faq-item">
         <summary>Is my data uploaded anywhere?</summary>
@@ -198,7 +198,8 @@
       <section id="liability">
         <p><strong>Use at your own risk.</strong> This page and the TaxXML converter are provided free of charge and &ldquo;as is&rdquo;, without warranty. You are responsible for the accuracy of your data and your filings, and for any penalties, rejections, or losses that follow. To the extent Canadian law allows, AVANZA Business Automation and TaxXML.ca are not liable for any damages arising from use of this page or the tool. Using the page or the tool means you accept these terms. Read the full <a href="/terms">Terms of use</a>.</p>
       </section>
-      <p>&copy; 2026 TaxXML.ca. Built in Canada by <a href="https://avanza-automation.com" target="_blank" rel="noopener">AVANZA Business Automation</a>. Not affiliated with the Canada Revenue Agency.</p>
+      <p>&copy; <span data-year>2026</span> TaxXML.ca. Built in Canada by <a href="https://avanza-automation.com" target="_blank" rel="noopener">AVANZA Business Automation</a>. Not affiliated with the Canada Revenue Agency.</p>
+      <script>document.querySelectorAll('[data-year]').forEach(e => e.textContent = new Date().getFullYear());</script>
     </div>
   </footer>
 </body>

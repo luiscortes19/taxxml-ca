@@ -16,7 +16,7 @@ for (const page of PAGES) {
     assert(/\bintegrity="sha(256|384|512)-[A-Za-z0-9+/=]+"/.test(tag), `${page}: CDN script without integrity ${tag}`);
     assert(/\bcrossorigin="anonymous"/.test(tag), `${page}: CDN script without crossorigin ${tag}`);
   }
-  const footer = (html.match(/<div class="footer-bottom">[\s\S]*?<\/div>/) || [])[0];
+  const footer = (html.match(/<footer\b[\s\S]*?<\/footer>/) || [])[0];
   assert(footer && footer.includes(YEAR), `${page}: footer year element`);
   assert(html.includes(YEAR_JS), `${page}: footer year script`);
   assert(!html.includes('T4 2027V1'), `${page}: says T4 2027V1 (CRA lists 2027V2)`);

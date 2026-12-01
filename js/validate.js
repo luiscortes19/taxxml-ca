@@ -181,12 +181,12 @@ function defaultTaxYear(now = new Date()) {
 }
 
 // CRA XML schema to build for on `now`: the 2026 T619 version (1-26-3) "is accepted for processing until December 22,
-// 2026"; the 2027 version (1-27-1) "will be accepted starting January 11, 2027". IFT is closed in between, so from
-// Dec 22 a file can only be filed under 1-27-1. Source:
+// 2026"; the 2027 version (1-27-1) "will be accepted starting January 11, 2027". IFT maintenance starts Dec 23, so from
+// Dec 23 a file can only be filed under 1-27-1. Source:
 // https://www.canada.ca/en/revenue-agency/services/e-services/filing-information-returns-electronically-t4-t5-other-types-returns-overview/xml-specs.html
 // ponytail: one hard-coded cutover; add the next one when CRA publishes the 2028 package
 function targetSchema(now = new Date()) {
-  return now >= new Date(2026, 11, 22) ? '1-27-1' : '1-26-3';
+  return now >= new Date(2026, 11, 23) ? '1-27-1' : '1-26-3';
 }
 
 // Suggested sbmt_ref_id: return type + month letter (A = Jan) + day + hour, cut to 8. T4 on Jan 15 at 9am -> T4A1509.
