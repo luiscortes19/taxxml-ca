@@ -557,6 +557,13 @@ footer { background: var(--sheet); border-top: 1px solid var(--rule); padding: 3
 }
 .checkbox-label input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--pen); cursor: pointer; }
 
+/* ---- IFT CLOSURE BANNER (home + generator pages; js/ift-banner.js hides it from Jan 11 2027) ---- */
+.ift-banner {
+  background: var(--pen-tint); color: var(--ink); border: 1px solid var(--rule); border-radius: 2px;
+  font-size: 0.85rem; line-height: 1.5; padding: 0.5rem 0.85rem; margin: 0 auto 1.5rem;
+}
+#hero .ift-banner { max-width: 36em; }
+
 /* ---- LEGAL PAGES ---- */
 .legal { max-width: 760px; margin: 0 auto; padding: 7.5rem 2rem 4rem; }
 .legal h1 { font-size: 2.25rem; line-height: 1.2; letter-spacing: -0.01em; margin-bottom: 0.4rem; }
