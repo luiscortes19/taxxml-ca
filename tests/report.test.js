@@ -275,8 +275,8 @@ for (const endpoint of [URL_, undefined]) {
   app.ctx.XLSX = { ...real, utils: { ...real.utils, sheet_to_json: () => { throw new Error('corrupt secret-payroll.xlsx at row Jane Doe 046454286'); } } };
   app.loadFile('secret-payroll.xlsx', real.write(real.utils.book_new(real.utils.aoa_to_sheet([['Last Name'], ['Doe']])), { type: 'buffer', bookType: 'xlsx' }));
   const msg = app.els['file-error'].textContent;
-  assert.strictEqual(msg, "We couldn't read this file. Check that it is a valid Excel (.xlsx, .xls) or CSV file, then try again.");
-  assert.deepStrictEqual(named('file_parse_error'), [{ return_type: 'T4', error_category: 'read_error' }]);
+  assert.strictEqual(msg, "We couldn't read this file. Check that it is a valid Excel, ODS, CSV or TSV file, then try again.");
+  assert.deepStrictEqual(named('file_parse_error'), [{ return_type: 'T4', error_category: 'read_error', file_ext: 'xlsx' }]);
   assert.deepStrictEqual(named('app_error'), [{ error_kind: 'parse_crash', return_type: 'T4' }]);
   assert.strictEqual(posts.length, 1);
   assert.strictEqual(posts[0].error_kind, 'parse_crash');

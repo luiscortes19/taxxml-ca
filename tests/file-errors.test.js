@@ -3,7 +3,7 @@
 const assert = require('assert');
 const { createApp, XLSX } = require('./harness');
 
-const READ_ERROR = "We couldn't read this file. Check that it is a valid Excel (.xlsx, .xls) or CSV file, then try again.";
+const READ_ERROR = "We couldn't read this file. Check that it is a valid Excel, ODS, CSV or TSV file, then try again.";
 
 // A fresh app that records GA4 events and every reportCrash call
 function setup(returnType = 'T4', opts = {}) {
@@ -114,7 +114,7 @@ for (const [what, name, bytes, word] of [
   const { app, crashes, categories, msg, named } = setup('NR4');
   app.ctx.FileReader = class { readAsArrayBuffer() { this.error = new Error('NotReadableError: secret-payroll.xlsx'); this.onerror({ target: this }); } };
   app.loadFile('secret-payroll.xlsx', Buffer.from('x'));
-  assert.deepStrictEqual(named('file_parse_error'), [{ return_type: 'NR4', error_category: 'read_error' }]);
+  assert.deepStrictEqual(named('file_parse_error'), [{ return_type: 'NR4', error_category: 'read_error', file_ext: 'xlsx' }]);
   assert.deepStrictEqual(crashes, [], 'a file the browser cannot read is not a crash');
   assert(/couldn't (read|open) this file/i.test(msg()) && !msg().includes('secret-payroll'), msg());
   assert(!app.el('file-error').classList.contains('hidden'));
@@ -136,7 +136,6 @@ const path = require('path');
 const { ROOT } = require('./harness');
 const HINTS = {
   numbers: 'In Apple Numbers, go to File > Export To > Excel or CSV.',
-  ods: 'In LibreOffice Calc, use Save As and choose .xlsx or .csv.',
   password: 'Remove the password in Excel and save the file again.',
   pdfXml: 'Export your payroll or contractor data as .xlsx or .csv instead of uploading a PDF or XML file.',
 };
@@ -154,7 +153,6 @@ for (const [what, name, bytes, category, wantHint] of [
   ['unknown extension', 'notes.txt', Buffer.from('hello'), 'unsupported_type', ''],
   ['Apple Numbers', 'Payroll.numbers', Buffer.from('x'), 'unsupported_type', HINTS.numbers],
   ['Apple Numbers, upper case', 'PAYROLL.NUMBERS', Buffer.from('x'), 'unsupported_type', HINTS.numbers],
-  ['OpenDocument', 'payroll.ods', Buffer.from('x'), 'unsupported_type', HINTS.ods],
   ['.pdf', 'slips.pdf', PDF, 'unsupported_type', HINTS.pdfXml],
   ['.xml', 'T4_submission.xml', Buffer.from(CRA_XML), 'unsupported_type', HINTS.pdfXml],
   ['PDF under .xlsx', 'slips.xlsx', PDF, 'unsupported_type', HINTS.pdfXml],
@@ -252,7 +250,7 @@ for (const rt of ['T4', 'T5018', 'NR4', 'T1204']) {
   assert(/<p id="file-hint"[^>]*><\/p>/.test(m[1]));
   assert(/<button type="button"[^>]*id="recovery-sample"[^>]*onclick="loadSample\(getSelectedReturnType\(\), 'home'\)"[^>]*>Try with sample data<\/button>/.test(m[1]), m[1]);
   assert(/<a [^>]*href="templates\/T4_Sample\.csv"[^>]*download[^>]*id="recovery-download"[^>]*>Download the T4 sample spreadsheet<\/a>/.test(m[1]), m[1]);
-  assert(/<button type="button"[^>]*id="recovery-empty"[^>]*onclick="startEmptyTable\(\)"[^>]*>Start with an empty table<\/button>/.test(m[1]), m[1]);
+  assert(/<button type="button"[^>]*id="recovery-empty"[^>]*onclick="startManualEntry\('error_recovery'\)"[^>]*>Start with an empty table<\/button>/.test(m[1]), m[1]);
   assert(!/tabindex="-1"|\bdisabled\b/.test(m[1]));
 }
 

@@ -178,7 +178,7 @@ function onReturnTypeChange(source) {
   // Update step 1 description + sample link
   const step1Data = { T4: 'T4 payroll', T5018: 'T5018 sub-contractor payment', NR4: 'NR4 non-resident payment', T1204: 'T1204 payment' };
   document.querySelector('#step-1 .card > p').textContent =
-    `Open the .xlsx or .csv file with your ${step1Data[rt]} data.`;
+    `Open the Excel, ODS, CSV or TSV file with your ${step1Data[rt]} data.`;
   document.getElementById('return-current').textContent = config.label;
   renderNeeds(rt);
   const sampleLink = document.getElementById('sample-link');
@@ -209,7 +209,7 @@ function onReturnTypeChange(source) {
 
   // If a file is already open (even with every row deleted), re-map
   if (headers.length > 0) {
-    autoMapColumns();
+    if (book) autoMapColumns(); else remapManualTable();
     openEditor();
     goToStep(2); // Jump back to step 2 automatically if they change type mid-flow
   }
@@ -264,16 +264,21 @@ function suggestSubmissionRef() {
 // Plain-language fixes for the common causes of a file we can't open
 const FILE_HINTS = {
   numbers: 'In Apple Numbers, go to File > Export To > Excel or CSV.',
-  ods: 'In LibreOffice Calc, use Save As and choose .xlsx or .csv.',
   password: 'Remove the password in Excel and save the file again.',
   pdfXml: 'Export your payroll or contractor data as .xlsx or .csv instead of uploading a PDF or XML file.',
 };
-const EXT_HINTS = { numbers: FILE_HINTS.numbers, ods: FILE_HINTS.ods, pdf: FILE_HINTS.pdfXml, xml: FILE_HINTS.pdfXml };
+const EXT_HINTS = { numbers: FILE_HINTS.numbers, pdf: FILE_HINTS.pdfXml, xml: FILE_HINTS.pdfXml };
+
+// file_ext sent with file_parse_error: only these extensions, else 'other' (or 'none'). Never the file name.
+const FILE_EXT_ALLOWLIST = ['pdf', 'xml', 'doc', 'docx', 'rtf', 'txt', 'pages', 'key', 'zip', 'json', 'html', 'png', 'jpg', 'jpeg',
+                            'csv', 'tsv', 'xls', 'xlsx', 'xlsm', 'xlsb', 'ods', 'numbers'];
+const fileExtOf = name => (/\.([^.]+)$/.exec(name || '') || [, ''])[1].toLowerCase(); // '' = no extension
+const fileExtBucket = ext => (!ext ? 'none' : FILE_EXT_ALLOWLIST.includes(ext) ? ext : 'other');
 
 // Shows a Step 1 file error with its ways forward (#file-recovery); showFileError('') clears both.
-// hint: one of FILE_HINTS, when we know the cause.
-function showFileError(msg, category, hint) {
-  if (category) track('file_parse_error', { return_type: getSelectedReturnType(), error_category: category });
+// hint: one of FILE_HINTS, when we know the cause. ext: the file's extension ('' or omitted = no file).
+function showFileError(msg, category, hint, ext) {
+  if (category) track('file_parse_error', { return_type: getSelectedReturnType(), error_category: category, file_ext: fileExtBucket(ext) });
   const el = document.getElementById('file-error');
   el.textContent = msg;
   el.classList.toggle('hidden', !msg);
@@ -282,6 +287,32 @@ function showFileError(msg, category, hint) {
   hintEl.textContent = hint || '';
   hintEl.classList.toggle('hidden', !hint);
   document.getElementById('recovery-empty').classList.toggle('hidden', category !== 'no_data_rows');
+}
+
+// Step 1 "Enter slips directly" (entryPoint 'step1') and "Start with an empty table" after an error ('error_recovery')
+function startManualEntry(entryPoint) {
+  track('manual_entry_started', { return_type: getSelectedReturnType(), entry_point: entryPoint });
+  startEmptyTable();
+}
+
+// A table typed in by hand (no file) under a new return: the new return's CRA columns, by position. A column moves
+// under the CRA column with its name, or with the same field in any return (Address); other columns that hold typed
+// values stay, under their names, as Ignored columns. So a switch there and back puts every value where it was.
+function remapManualTable() {
+  const fields = getReturnConfig().fields;
+  const keyOf = h => Object.values(RETURN_TYPES).flatMap(rt => rt.fields).find(f => f.label === h)?.key;
+  const used = new Set();
+  const from = fields.map(f => {
+    let c = headers.indexOf(f.label);
+    if (c < 0 || used.has(c)) c = headers.findIndex((h, i) => !used.has(i) && keyOf(h) === f.key);
+    if (c >= 0) used.add(c);
+    return c;
+  });
+  const kept = headers.map((_, c) => c).filter(c => !used.has(c) && parsedData.some(row => String(row[c] ?? '').trim() !== ''));
+  headers = [...fields.map(f => f.label), ...kept.map(c => headers[c])];
+  parsedData = parsedData.map(row => [...from.map(c => (c >= 0 ? row[c] : '')), ...kept.map(c => row[c])]);
+  autoMapColumns();
+  fields.forEach((f, i) => { columnMap[f.key] = i; });
 }
 
 // "Start with an empty table": Step 2 with one blank row and a column for each of the return's CRA columns
@@ -301,22 +332,26 @@ function startEmptyTable() {
   tableShown();
 }
 
+// .numbers is left out: SheetJS 0.20.3 throws on some valid Numbers 13-15 files (FILE_HINTS.numbers says how to export)
+const ACCEPTED_EXTS = ['xlsx', 'xls', 'xlsm', 'xlsb', 'ods', 'csv', 'tsv'];
+const isText = ext => ext === 'csv' || ext === 'tsv'; // decoded by csvText, every cell kept as typed
+
 function handleFile(file) {
   showFileError('');
-  const ext = file.name.split('.').pop().toLowerCase();
-  if (!['xlsx', 'xls', 'csv'].includes(ext)) {
-    showFileError('Please upload a valid Excel (.xlsx, .xls) or CSV file.', 'unsupported_type', Object.hasOwn(EXT_HINTS, ext) ? EXT_HINTS[ext] : '');
+  const ext = fileExtOf(file.name);
+  if (!ACCEPTED_EXTS.includes(ext)) {
+    showFileError('Please upload an Excel, ODS, CSV or TSV file.', 'unsupported_type', Object.hasOwn(EXT_HINTS, ext) ? EXT_HINTS[ext] : '', ext);
     return;
   }
 
   const reader = new FileReader();
   reader.onload = e => openWorkbook(e.target.result, file.name, ext, false);
   // The browser couldn't read the file (moved, deleted, no permission): the user's to fix, not a crash
-  reader.onerror = () => showFileError("We couldn't open this file from your computer. Check that it still exists and isn't open in another program, then try again.", 'read_error');
+  reader.onerror = () => showFileError("We couldn't open this file from your computer. Check that it still exists and isn't open in another program, then try again.", 'read_error', '', ext);
   reader.readAsArrayBuffer(file);
 }
 
-// SheetJS reads BOM-marked UTF-8/UTF-16LE CSVs itself, but not UTF-16BE, and it reads a BOM-less CSV as
+// SheetJS reads BOM-marked UTF-8/UTF-16LE CSVs (and TSVs) itself, but not UTF-16BE, and it reads a BOM-less CSV as
 // Windows-1252 ("Côté" -> "CÃ´tÃ©"). Decode those here; null = let SheetJS read the bytes (BOM files, Excel's Windows-1252).
 function csvText(bytes) {
   if (bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder('utf-16be').decode(bytes);
@@ -335,7 +370,7 @@ function sniffNonSpreadsheet(bytes) {
   return /<(html|head|body|table|meta|style|div|Workbook)[\s>]|mso-application|urn:schemas-microsoft-com:office/i.test(head) ? null : 'XML';
 }
 
-const READ_ERROR_MSG = "We couldn't read this file. Check that it is a valid Excel (.xlsx, .xls) or CSV file, then try again.";
+const READ_ERROR_MSG = "We couldn't read this file. Check that it is a valid Excel, ODS, CSV or TSV file, then try again.";
 
 // ============================================================
 // THE OPEN WORKBOOK: which sheet, and which of its rows, holds the column names. Kept so Step 2's Sheet and
@@ -348,7 +383,7 @@ const HEADER_SCAN = 10; // the non-empty rows looked at, and offered, as the hea
 function sheetData(b, i) {
   if (b.sheets[i]) return b.sheets[i];
   const ws = b.wb.Sheets[b.wb.SheetNames[i]] || {};
-  Object.keys(ws).forEach(k => { if (k[0] !== '!') keepDigitText(ws[k], b.ext === 'csv'); }); // keep SIN/BN/ZIP leading zeros
+  Object.keys(ws).forEach(k => { if (k[0] !== '!') keepDigitText(ws[k], isText(b.ext)); }); // keep SIN/BN/ZIP leading zeros
   const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
   const filled = [];
   raw.forEach((row, r) => { if (row.some(cell => cell !== '')) filled.push(r); });
@@ -436,16 +471,16 @@ function openWorkbook(buffer, name, ext, isSample) {
     const bytes = new Uint8Array(buffer);
     const kind = sniffNonSpreadsheet(bytes);
     if (kind) {
-      showFileError(`This is ${kind === 'PDF' ? 'a PDF' : 'an XML'} file, not a spreadsheet. Open the Excel (.xlsx, .xls) or CSV file that holds your rows.`, 'unsupported_type', FILE_HINTS.pdfXml);
+      showFileError(`This is ${kind === 'PDF' ? 'a PDF' : 'an XML'} file, not a spreadsheet. Open the Excel, ODS, CSV or TSV file that holds your rows.`, 'unsupported_type', FILE_HINTS.pdfXml, ext);
       return;
     }
     let wb;
     try {
-      const text = ext === 'csv' ? csvText(bytes) : null;
+      const text = isText(ext) ? csvText(bytes) : null;
       wb = text !== null ? XLSX.read(text, { type: 'string' }) : XLSX.read(buffer, { type: 'array' });
     } catch (err) {
       // SheetJS couldn't read it: password-protected, corrupt, or not a spreadsheet at all. A bad file, not a bug of ours.
-      showFileError(READ_ERROR_MSG, 'read_error', /password/i.test(String(err && err.message)) ? FILE_HINTS.password : '');
+      showFileError(READ_ERROR_MSG, 'read_error', /password/i.test(String(err && err.message)) ? FILE_HINTS.password : '', ext);
       return;
     }
     try {
@@ -453,7 +488,7 @@ function openWorkbook(buffer, name, ext, isSample) {
       const next = { wb, name, ext, sheets: [], sheet: 0, headerRow: 0, note: '' };
       const names = wb.SheetNames;
       next.sheet = names.findIndex((_, i) => { const s = sheetData(next, i); return s.filled.some(r => r > detectHeaderRow(s)); });
-      if (next.sheet < 0) { showFileError('File has no data rows.', 'no_data_rows'); return; }
+      if (next.sheet < 0) { showFileError('File has no data rows.', 'no_data_rows', '', ext); return; }
       next.headerRow = detectHeaderRow(sheetData(next, next.sheet));
       next.note = [next.sheet > 0 ? `Sheet "${names[0]}" was empty; loaded "${names[next.sheet]}".` : '', detectedNote(next)].filter(Boolean).join(' ');
       book = next;
@@ -469,7 +504,7 @@ function openWorkbook(buffer, name, ext, isSample) {
     } catch (err) {
       // Our own code failed on a file SheetJS did read: unexpected. err.message can hold the file name or a cell
       // value: never shown, only the scrubbed report leaves
-      showFileError(READ_ERROR_MSG, 'read_error');
+      showFileError(READ_ERROR_MSG, 'read_error', '', ext);
       reportCrash('parse_crash', err);
     }
 }
