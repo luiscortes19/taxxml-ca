@@ -270,6 +270,8 @@ function handleFile(file) {
 
   const reader = new FileReader();
   reader.onload = e => openWorkbook(e.target.result, file.name, ext, false);
+  // The browser couldn't read the file (moved, deleted, no permission): the user's to fix, not a crash
+  reader.onerror = () => showFileError("We couldn't open this file from your computer. Check that it still exists and isn't open in another program, then try again.", 'read_error');
   reader.readAsArrayBuffer(file);
 }
 
@@ -281,11 +283,37 @@ function csvText(bytes) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; } // not valid UTF-8 -> Windows-1252
 }
 
+// A PDF or an XML file (a CRA submission, say) renamed .xls / .xlsx / .csv: SheetJS would load it as junk rows or
+// throw. Returns 'PDF', 'XML' or null, from the first bytes (after a BOM and blank space). The two XML-looking
+// formats that are spreadsheets pass: Excel 2003 XML, and the HTML tables many systems export as .xls.
+// ponytail: looks at the first 2 KB only; a CSV whose first cell is itself an XML tag reads as XML.
+function sniffNonSpreadsheet(bytes) {
+  const head = String.fromCharCode(...bytes.subarray(0, 2048)).replace(/\0/g, '').replace(/^(\xEF\xBB\xBF|\xFF\xFE|\xFE\xFF)/, '').trimStart();
+  if (head.startsWith('%PDF-')) return 'PDF';
+  if (!/^<(\?xml|[A-Za-z][\w:.-]*[\s>\/])/.test(head)) return null;
+  return /<(html|head|body|table|meta|style|div|Workbook)[\s>]|mso-application|urn:schemas-microsoft-com:office/i.test(head) ? null : 'XML';
+}
+
+const READ_ERROR_MSG = "We couldn't read this file. Check that it is a valid Excel (.xlsx, .xls) or CSV file, then try again.";
+
 // Parses the file bytes and moves to Step 2. isSample: the one-click sample (fetched, not chosen by the user).
 function openWorkbook(buffer, name, ext, isSample) {
+    const bytes = new Uint8Array(buffer);
+    const kind = sniffNonSpreadsheet(bytes);
+    if (kind) {
+      showFileError(`This is ${kind === 'PDF' ? 'a PDF' : 'an XML'} file, not a spreadsheet. Open the Excel (.xlsx, .xls) or CSV file that holds your rows.`, 'unsupported_type');
+      return;
+    }
+    let wb;
     try {
-      const text = ext === 'csv' ? csvText(new Uint8Array(buffer)) : null;
-      const wb = text !== null ? XLSX.read(text, { type: 'string' }) : XLSX.read(buffer, { type: 'array' });
+      const text = ext === 'csv' ? csvText(bytes) : null;
+      wb = text !== null ? XLSX.read(text, { type: 'string' }) : XLSX.read(buffer, { type: 'array' });
+    } catch (err) {
+      // SheetJS couldn't read it: password-protected, corrupt, or not a spreadsheet at all. A bad file, not a bug of ours.
+      showFileError(READ_ERROR_MSG, 'read_error');
+      return;
+    }
+    try {
       const ws = wb.Sheets[wb.SheetNames[0]];
       Object.keys(ws).forEach(k => { if (k[0] !== '!') keepDigitText(ws[k], ext === 'csv'); }); // keep SIN/BN/ZIP leading zeros
       const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
@@ -311,8 +339,9 @@ function openWorkbook(buffer, name, ext, isSample) {
         rows_bucket: rowsBucket(parsedData.length), required_unmapped: unmappedRequired().length });
       tableShown();
     } catch (err) {
-      // err.message can hold the file name or a cell value: never shown, only the scrubbed report leaves
-      showFileError("We couldn't read this file. Check that it is a valid Excel (.xlsx, .xls) or CSV file, then try again.", 'read_error');
+      // Our own code failed on a file SheetJS did read: unexpected. err.message can hold the file name or a cell
+      // value: never shown, only the scrubbed report leaves
+      showFileError(READ_ERROR_MSG, 'read_error');
       reportCrash('parse_crash', err);
     }
 }
