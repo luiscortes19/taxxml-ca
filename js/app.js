@@ -203,6 +203,8 @@ function onReturnTypeChange(source) {
   document.getElementById('nr4-specific-fields').classList.toggle('hidden', rt !== 'NR4');
   // NR4 identifies the payer by NR account number, not a 15-char BN
   document.getElementById('py-bn-group').classList.toggle('hidden', rt === 'NR4');
+  // T5018 is filed under the RZ program; T4 and T1204 under payroll (RP)
+  document.getElementById('py-bn').placeholder = rt === 'T5018' ? '123456789RZ0001' : '123456789RP0001';
   clearFieldErrors();
 
   // If a file is already open (even with every row deleted), re-map
@@ -1460,9 +1462,23 @@ function parsePhone(phone) {
 // ============================================================
 // INLINE VALIDATION (sanitizeBN / isValidSIN live in js/validate.js)
 // ============================================================
+// Step 3 fields in form order, with the name each goes by in a message ("Transmitter name is required.")
+const FIELD_NAMES = {
+  'tx-bn': 'Transmitter CRA account number', 'tx-name': 'Transmitter name', 'tx-repid': 'RepID', 'tx-ref': 'Submission reference ID',
+  'tx-lang': 'Language', 'tx-contact': 'Transmitter contact name', 'tx-phone': 'Transmitter phone', 'tx-email': 'Transmitter email',
+  'py-bn': 'Payer account number', 'py-name': 'Payer organization name', 'py-addr': 'Payer address', 'py-city': 'Payer city',
+  'py-prov': 'Payer province', 'py-postal': 'Payer postal code', 'py-contact': 'Payer contact name', 'py-phone': 'Payer phone',
+  't4-dental-code': 'Dental benefit code (Box 45)',
+  't5018-fiscal-day': 'Fiscal period end day', 't5018-fiscal-month': 'Fiscal period end month', 't5018-fiscal-year': 'Fiscal period end year',
+  'nr4-acct': 'Non-resident account number', 'tax-year': 'Taxation year', 'report-type': 'Report type',
+};
+let detailErrors = []; // { id, msg } of every Step 3 field marked bad, for the summary at the top of the step
+
 function clearFieldErrors() {
   document.querySelectorAll('#step-3 .field-error').forEach(el => el.remove());
   document.querySelectorAll('#step-3 .has-error').forEach(el => el.classList.remove('has-error'));
+  detailErrors = [];
+  renderDetailErrors();
   showGenerateErrors([]);
 }
 
@@ -1473,6 +1489,47 @@ function fieldError(id, msg) {
   span.className = 'field-error';
   span.textContent = msg;
   el.closest('.form-group').appendChild(span);
+  detailErrors.push({ id, msg });
+}
+
+// One field is right again (the user fixed it with a button): its mark, its message and its line in the summary go
+function clearFieldError(id) {
+  const el = document.getElementById(id);
+  el.classList.remove('has-error');
+  const group = el.closest('.form-group');
+  if (group) group.querySelectorAll('.field-error').forEach(span => span.remove());
+  detailErrors = detailErrors.filter(e => e.id !== id);
+}
+
+// The summary at the top of Step 3: every bad field, in form order, each a link to its input. Empty = hidden.
+function renderDetailErrors() {
+  const order = Object.keys(FIELD_NAMES);
+  const list = [...detailErrors].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const box = document.getElementById('details-errors');
+  box.innerHTML = list.length
+    ? `<h4>Fix ${list.length} field${list.length === 1 ? '' : 's'} before generating</h4>` +
+      `<ul>${list.map(e => `<li><a href="#${e.id}" onclick="return jumpToField('${e.id}')">${escapeXml(e.msg)}</a></li>`).join('')}</ul>`
+    : '';
+  box.classList.toggle('hidden', !list.length);
+}
+
+// A summary link: scroll to the field and put the cursor in it. false = the browser doesn't also jump to the #id.
+function jumpToField(id) {
+  const el = document.getElementById(id);
+  el.scrollIntoView({ block: 'center' });
+  el.focus({ preventScroll: true });
+  return false;
+}
+
+// "Calendar year (Dec 31)": the T5018 fiscal period ends with the selected tax year
+function setCalendarYearEnd() {
+  const end = { day: '31', month: '12', year: document.getElementById('tax-year').value };
+  for (const [part, value] of Object.entries(end)) {
+    document.getElementById(`t5018-fiscal-${part}`).value = value;
+    clearFieldError(`t5018-fiscal-${part}`);
+  }
+  renderDetailErrors();
+  saveFilingDetails();
 }
 
 // Row-level / data errors shown above the Generate button. Empty list hides the box.
@@ -1494,7 +1551,7 @@ function validateFilingDetails(requiredIds, extraChecks = []) {
   clearFieldErrors();
   const bad = new Set();
   requiredIds.forEach(id => {
-    if (!document.getElementById(id).value.trim()) { fieldError(id, 'Required.'); bad.add(id); }
+    if (!document.getElementById(id).value.trim()) { fieldError(id, `${FIELD_NAMES[id] || 'This field'} is required.`); bad.add(id); }
   });
   // T619: the transmitter account number, the RepID, or both (T619 2027 spec)
   if (!document.getElementById('tx-bn').value.trim() && !document.getElementById('tx-repid').value.trim()) {
@@ -1513,6 +1570,7 @@ function validateFilingDetails(requiredIds, extraChecks = []) {
     const v = document.getElementById(c.id).value;
     if (!bad.has(c.id) && v.trim() && !c.test(v)) { fieldError(c.id, typeof c.msg === 'function' ? c.msg(v) : c.msg); bad.add(c.id); }
   });
+  renderDetailErrors();
   const first = document.querySelector('#step-3 .has-error');
   if (first) first.focus();
   if (bad.size) track('validation_failed', { return_type: getSelectedReturnType(), error_count: bad.size, error_category: 'filing_details',
@@ -2450,7 +2508,7 @@ function reportContext() {
 function analyticsFieldAllowlist() {
   return new Set([
     ...Object.values(RETURN_TYPES).flatMap(rt => rt.fields.map(f => f.key)),
-    ...SAVED_FIELDS, 't5018-fiscal-day', 't5018-fiscal-month', 't5018-fiscal-year',
+    ...SAVED_FIELDS,
     'ignore', 'full_name', // Step 2 editor choices that aren't a single column key
   ]);
 }
@@ -2606,7 +2664,8 @@ document.addEventListener('DOMContentLoaded', () => {
 const SAVED_FIELDS = [
   'tx-bn','tx-repid','tx-name','tx-ref','tx-lang','tx-contact','tx-phone','tx-email',
   'py-bn','py-name','py-addr','py-city','py-prov','py-postal','py-contact','py-phone',
-  't4-dental-code','nr4-acct'
+  't4-dental-code','nr4-acct',
+  't5018-fiscal-day','t5018-fiscal-month','t5018-fiscal-year'
 ];
 const STORAGE_KEY = 'taxxml_filing_details';
 
@@ -2614,9 +2673,15 @@ function saveFilingDetails() {
   const data = {};
   SAVED_FIELDS.forEach(id => {
     const el = document.getElementById(id);
-    if (el && !isDemoValue(id, el.value)) data[id] = el.value;
+    if (el && !isDemoValue(id, el.value) && !isDefaultFiscalYear(id, el.value)) data[id] = el.value;
   });
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+// The T5018 fiscal year the page starts on is this season's default, not the user's choice: left unsaved, so the
+// next season starts on its own year. A year the user changed is saved with the day and month.
+function isDefaultFiscalYear(id, value) {
+  return id === 't5018-fiscal-year' && String(value) === String(defaultTaxYear(new Date()));
 }
 
 function restoreFilingDetails() {
@@ -2662,6 +2727,8 @@ function clearFilingDetails() {
     const el = document.getElementById(id);
     if (el) el.value = el.options ? el.options[0].value : ''; // selects go back to their first (default) option
   });
+  document.getElementById('t5018-fiscal-year').value = defaultTaxYear(new Date());
+  clearFieldErrors();
   suggestSubmissionRef();
 }
 

@@ -232,6 +232,7 @@
     <div class="wizard-step hidden" id="step-3">
       <div class="card">
         <h3>Filing Details</h3>
+        <div id="details-errors" class="errors-box details-errors hidden" role="alert"></div>
 
         <div class="form-section">
           <h4>T619 — Transmitter Information</h4>
@@ -383,7 +384,10 @@
                 <input type="number" id="t5018-fiscal-year" class="form-control" min="2000" max="2099" required>
               </div>
             </div>
-            <span class="field-hint">T5018 uses fiscal period end date instead of taxation year. Enter the last day of your fiscal year.</span>
+            <div class="fiscal-quick">
+              <button type="button" class="btn btn-ghost" id="t5018-calendar-year" onclick="setCalendarYearEnd()">Calendar year (Dec 31)</button>
+              <span class="field-hint">T5018 uses fiscal period end date instead of taxation year. Enter the last day of your fiscal year.</span>
+            </div>
           </div>
 
           <!-- NR4-specific fields -->

@@ -62,11 +62,12 @@
       <li>Transmitter CRA account number, RepID (Represent a Client), transmitter name, submission reference ID, language, contact name, phone, and email</li>
       <li>Payer or employer account number, NR4 non-resident account number, organization name, address, city, province, postal code, contact name, and phone</li>
       <li>T4 dental benefit code (Box 45), when that field is on the form</li>
+      <li>T5018 fiscal-period end date (day, month, and year), when those fields are on the form</li>
     </ul>
     <p>When those details are restored, the last character of the submission reference ID is advanced (for example, A becomes B) so a later download is less likely to reuse the same reference.</p>
     <p>The <strong>Try it with sample data</strong> button fills empty filing fields with made-up demo values. Those demo values are not saved, and they are cleared when you open your own file.</p>
     <p>If you answer or close the “What brings you here?” question, the site stores the flag <strong>taxxml_intent_asked</strong> in this browser’s <strong>sessionStorage</strong> so it does not ask again until you close the tab. Your answer itself is not stored.</p>
-    <p>What is not saved in localStorage: the spreadsheet, the generated XML, the taxation year, the report type (original, amendment, or cancel), and the T5018 fiscal-period end date.</p>
+    <p>What is not saved in localStorage: the spreadsheet, the generated XML, the taxation year, and the report type (original, amendment, or cancel).</p>
     <p>You can remove the saved details with the <strong>Clear</strong> link on the filing step, or by clearing site data for taxxml.ca in your browser. Anyone who uses the same browser profile can see the saved fields.</p>
 
     <h2>What leaves the browser</h2>
