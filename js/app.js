@@ -154,6 +154,7 @@ function resetAll() {
   setDemoMode(false);
   document.getElementById('file-info').classList.add('hidden');
   document.getElementById('file-input').value = '';
+  showFileError('');
   goToStep(1, 'reset');
 }
 
@@ -182,6 +183,10 @@ function onReturnTypeChange(source) {
   const sampleLink = document.getElementById('sample-link');
   sampleLink.href = `templates/${rt}_Sample.csv`;
   sampleLink.textContent = `Download the ${rt} sample spreadsheet`;
+  showFileError(''); // the error was about the last file, under the last return
+  const recoveryLink = document.getElementById('recovery-download');
+  recoveryLink.href = sampleLink.href;
+  recoveryLink.textContent = sampleLink.textContent;
 
   // Update Step 3 summary section header
   document.getElementById('summary-section-title').textContent = config.summaryLabel;
@@ -253,18 +258,50 @@ function suggestSubmissionRef() {
 }
 
 // category goes to GA4; msg (may hold the file name) stays on screen only
-function showFileError(msg, category) {
+// Plain-language fixes for the common causes of a file we can't open
+const FILE_HINTS = {
+  numbers: 'In Apple Numbers, go to File > Export To > Excel or CSV.',
+  ods: 'In LibreOffice Calc, use Save As and choose .xlsx or .csv.',
+  password: 'Remove the password in Excel and save the file again.',
+  pdfXml: 'Export your payroll or contractor data as .xlsx or .csv instead of uploading a PDF or XML file.',
+};
+const EXT_HINTS = { numbers: FILE_HINTS.numbers, ods: FILE_HINTS.ods, pdf: FILE_HINTS.pdfXml, xml: FILE_HINTS.pdfXml };
+
+// Shows a Step 1 file error with its ways forward (#file-recovery); showFileError('') clears both.
+// hint: one of FILE_HINTS, when we know the cause.
+function showFileError(msg, category, hint) {
   if (category) track('file_parse_error', { return_type: getSelectedReturnType(), error_category: category });
   const el = document.getElementById('file-error');
   el.textContent = msg;
   el.classList.toggle('hidden', !msg);
+  document.getElementById('file-recovery').classList.toggle('hidden', !msg);
+  const hintEl = document.getElementById('file-hint');
+  hintEl.textContent = hint || '';
+  hintEl.classList.toggle('hidden', !hint);
+  document.getElementById('recovery-empty').classList.toggle('hidden', category !== 'no_data_rows');
+}
+
+// "Start with an empty table": Step 2 with one blank row and a column for each of the return's CRA columns
+function startEmptyTable() {
+  showFileError('');
+  const fields = getReturnConfig().fields;
+  headers = fields.map(f => f.label);
+  parsedData = [headers.map(() => '')];
+  setDemoMode(false);
+  document.getElementById('file-info').classList.add('hidden');
+  document.getElementById('step1-actions').classList.remove('hidden');
+  autoMapColumns();
+  fields.forEach((f, i) => { columnMap[f.key] = i; }); // by position, not by keyword: every column is ours
+  openEditor();
+  goToStep(2, undefined, false);
+  tableShown();
 }
 
 function handleFile(file) {
   showFileError('');
   const ext = file.name.split('.').pop().toLowerCase();
   if (!['xlsx', 'xls', 'csv'].includes(ext)) {
-    showFileError('Please upload a valid Excel (.xlsx, .xls) or CSV file.', 'unsupported_type');
+    showFileError('Please upload a valid Excel (.xlsx, .xls) or CSV file.', 'unsupported_type', Object.hasOwn(EXT_HINTS, ext) ? EXT_HINTS[ext] : '');
     return;
   }
 
@@ -301,7 +338,7 @@ function openWorkbook(buffer, name, ext, isSample) {
     const bytes = new Uint8Array(buffer);
     const kind = sniffNonSpreadsheet(bytes);
     if (kind) {
-      showFileError(`This is ${kind === 'PDF' ? 'a PDF' : 'an XML'} file, not a spreadsheet. Open the Excel (.xlsx, .xls) or CSV file that holds your rows.`, 'unsupported_type');
+      showFileError(`This is ${kind === 'PDF' ? 'a PDF' : 'an XML'} file, not a spreadsheet. Open the Excel (.xlsx, .xls) or CSV file that holds your rows.`, 'unsupported_type', FILE_HINTS.pdfXml);
       return;
     }
     let wb;
@@ -310,7 +347,7 @@ function openWorkbook(buffer, name, ext, isSample) {
       wb = text !== null ? XLSX.read(text, { type: 'string' }) : XLSX.read(buffer, { type: 'array' });
     } catch (err) {
       // SheetJS couldn't read it: password-protected, corrupt, or not a spreadsheet at all. A bad file, not a bug of ours.
-      showFileError(READ_ERROR_MSG, 'read_error');
+      showFileError(READ_ERROR_MSG, 'read_error', /password/i.test(String(err && err.message)) ? FILE_HINTS.password : '');
       return;
     }
     try {
@@ -2498,6 +2535,7 @@ function restoreFilingDetails() {
 
 function clearFilingDetails() {
   track('start_fresh', {});
+  showFileError('');
   localStorage.removeItem(STORAGE_KEY);
   const notice = document.getElementById('restore-notice');
   if (notice) notice.remove();

@@ -197,6 +197,13 @@ a.btn { text-decoration: none; }
 .step1-return { margin-bottom: 1.25rem; }
 .sample-line { margin-top: 1rem; text-align: center; font-size: 0.85rem; color: var(--ink-2); }
 .sample-line a { font-weight: 600; }
+/* Ways forward under a file error */
+#file-error { margin: 1rem 0 0; color: var(--correction); font-size: 0.85rem; } /* .card > p would grey it out */
+.file-recovery { margin-top: 0.6rem; }
+.file-hint { margin-bottom: 0.6rem; font-size: 0.85rem; color: var(--ink); }
+.file-recovery-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.file-recovery-actions .btn { padding: 0.45rem 0.9rem; font-size: 0.85rem; text-align: left; }
+.file-recovery-actions .btn:focus-visible { outline: 2px solid var(--pen); outline-offset: 2px; }
 
 /* Step 1: selected return, what you'll need, demo notice */
 .link-btn {

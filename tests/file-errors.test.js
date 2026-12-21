@@ -128,4 +128,151 @@ for (const [what, name, bytes, word] of [
   assert.strictEqual(hadHandler, true);
 }
 
-console.log('file-errors.test.js: all passed');
+// ============================================================
+// RECOVERY PANEL: every upload error offers a way forward, right under #file-error
+// ============================================================
+const fs = require('fs');
+const path = require('path');
+const { ROOT } = require('./harness');
+const HINTS = {
+  numbers: 'In Apple Numbers, go to File > Export To > Excel or CSV.',
+  ods: 'In LibreOffice Calc, use Save As and choose .xlsx or .csv.',
+  password: 'Remove the password in Excel and save the file again.',
+  pdfXml: 'Export your payroll or contractor data as .xlsx or .csv instead of uploading a PDF or XML file.',
+};
+const shown = (app, id) => !app.el(id).classList.contains('hidden');
+const hint = app => (shown(app, 'file-hint') ? app.el('file-hint').textContent : '');
+const NO_ROWS = Buffer.from('Last Name,SIN,Employment Income\r\n');
+const GOOD = Buffer.from('Last Name,SIN,Employment Income\r\nDoe,046454286,100\r\n');
+
+{ // the panel is hidden until an error shows
+  const { app } = setup();
+  assert(!shown(app, 'file-recovery'));
+}
+// ---- rendering per error type, with the hint for the cause when we know it ----
+for (const [what, name, bytes, category, wantHint] of [
+  ['unknown extension', 'notes.txt', Buffer.from('hello'), 'unsupported_type', ''],
+  ['Apple Numbers', 'Payroll.numbers', Buffer.from('x'), 'unsupported_type', HINTS.numbers],
+  ['Apple Numbers, upper case', 'PAYROLL.NUMBERS', Buffer.from('x'), 'unsupported_type', HINTS.numbers],
+  ['OpenDocument', 'payroll.ods', Buffer.from('x'), 'unsupported_type', HINTS.ods],
+  ['.pdf', 'slips.pdf', PDF, 'unsupported_type', HINTS.pdfXml],
+  ['.xml', 'T4_submission.xml', Buffer.from(CRA_XML), 'unsupported_type', HINTS.pdfXml],
+  ['PDF under .xlsx', 'slips.xlsx', PDF, 'unsupported_type', HINTS.pdfXml],
+  ['XML under .csv', 'out.csv', Buffer.from(CRA_XML), 'unsupported_type', HINTS.pdfXml],
+  ['password-protected .xlsx', 'payroll.xlsx', encryptedWorkbook(), 'read_error', HINTS.password],
+  ['password-protected .xls', 'payroll.xls', encryptedWorkbook(), 'read_error', HINTS.password],
+  ['corrupt ZIP', 'payroll.xlsx', corruptZip(), 'read_error', ''],
+  ['headers only', 'empty.csv', NO_ROWS, 'no_data_rows', ''],
+]) {
+  const { app, categories, msg } = setup();
+  app.loadFile(name, bytes);
+  assert.deepStrictEqual(categories(), [category], what);
+  assert(msg(), what);
+  assert(shown(app, 'file-recovery'), `${what}: recovery panel shown`);
+  assert.strictEqual(hint(app), wantHint, `${what}: hint`);
+  assert.strictEqual(shown(app, 'recovery-empty'), category === 'no_data_rows', `${what}: empty table only for no_data_rows`);
+}
+{ // a file the browser can't read still gets the panel
+  const { app } = setup();
+  app.ctx.FileReader = class { readAsArrayBuffer() { this.onerror({ target: this }); } };
+  app.loadFile('t4.csv', GOOD);
+  assert(shown(app, 'file-recovery') && !shown(app, 'recovery-empty') && hint(app) === '');
+}
+{ // a stale hint or empty-table button never carries over to the next error
+  const { app } = setup();
+  app.loadFile('Payroll.numbers', Buffer.from('x'));
+  app.loadFile('empty.csv', NO_ROWS);
+  assert.strictEqual(hint(app), '');
+  assert(shown(app, 'recovery-empty'));
+  app.loadFile('payroll.xlsx', corruptZip());
+  assert(!shown(app, 'recovery-empty'));
+}
+
+// ---- the download link follows the selected return ----
+for (const rt of ['T4', 'T5018', 'NR4', 'T1204']) {
+  const { app } = setup(rt);
+  app.loadFile('notes.txt', Buffer.from('x'));
+  assert.strictEqual(app.el('recovery-download').href, `templates/${rt}_Sample.csv`);
+  assert.strictEqual(app.el('recovery-download').textContent, `Download the ${rt} sample spreadsheet`);
+}
+
+// ---- the panel goes away once the problem is gone ----
+{ // a valid file
+  const { app } = setup();
+  app.loadFile('notes.txt', Buffer.from('x'));
+  app.loadFile('t4.csv', GOOD);
+  assert(!shown(app, 'file-recovery') && !shown(app, 'file-error'));
+  assert.strictEqual(app.run('currentStep'), 2);
+}
+{ // the return type changes
+  const { app } = setup();
+  app.loadFile('empty.csv', NO_ROWS);
+  app.el('return-type').value = 'T5018';
+  app.run("onReturnTypeChange('dropdown')");
+  assert(!shown(app, 'file-recovery') && !shown(app, 'file-error'));
+  assert.strictEqual(app.el('recovery-download').href, 'templates/T5018_Sample.csv');
+}
+{ // start over, and Start fresh in Step 3
+  for (const fresh of ['resetAll()', 'clearFilingDetails()']) {
+    const { app } = setup();
+    app.loadFile('t4.csv', GOOD);
+    app.loadFile('notes.txt', Buffer.from('x'));
+    assert(shown(app, 'file-recovery'));
+    app.run(fresh);
+    assert(!shown(app, 'file-recovery') && !shown(app, 'file-error'), fresh);
+  }
+}
+
+// ---- "Start with an empty table": Step 2 with one blank row, every CRA column ready to type in ----
+for (const rt of ['T4', 'T5018', 'NR4', 'T1204']) {
+  const { app, crashes, named } = setup(rt);
+  app.loadFile('empty.csv', NO_ROWS);
+  app.run('startEmptyTable()');
+  assert.strictEqual(app.run('currentStep'), 2, rt);
+  assert(!shown(app, 'file-recovery') && !shown(app, 'file-error'), rt);
+  assert.strictEqual(app.run('parsedData.length'), 1, rt);
+  assert(app.run("parsedData[0].length === headers.length && parsedData[0].every(c => c === '')"), `${rt}: one blank row`);
+  assert(app.run('getReturnConfig().fields.every((f, i) => columnMap[f.key] === i && headers[i] === f.label)'), `${rt}: each CRA column has its own column`);
+  assert.strictEqual(app.run('unmappedRequired().length'), 0, rt);
+  assert(!shown(app, 'demo-banner'), `${rt}: not sample data`);
+  assert.strictEqual(named('table_shown').length, 1, rt);
+  assert.strictEqual(named('table_shown')[0].is_sample, false, rt);
+  // the row is editable: a typed value lands in the data, and a second row can be added
+  app.run("parsedData[0][columnMap[getReturnConfig().fields[0].key]] = 'Doe'; addRow()");
+  assert.strictEqual(app.run('parsedData.length'), 2, rt);
+  assert.strictEqual(app.run('parsedData[0][0]'), 'Doe', rt);
+  assert.deepStrictEqual(crashes, [], rt);
+}
+
+// ---- the markup: real, keyboard-focusable controls right under #file-error ----
+{
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const m = /<p id="file-error"[^>]*><\/p>\s*<div id="file-recovery" class="file-recovery hidden">([\s\S]*?)<\/div>\s*<\/div>/.exec(html);
+  assert(m, '#file-recovery sits right under #file-error');
+  assert(/<p id="file-hint"[^>]*><\/p>/.test(m[1]));
+  assert(/<button type="button"[^>]*id="recovery-sample"[^>]*onclick="loadSample\(getSelectedReturnType\(\), 'home'\)"[^>]*>Try with sample data<\/button>/.test(m[1]), m[1]);
+  assert(/<a [^>]*href="templates\/T4_Sample\.csv"[^>]*download[^>]*id="recovery-download"[^>]*>Download the T4 sample spreadsheet<\/a>/.test(m[1]), m[1]);
+  assert(/<button type="button"[^>]*id="recovery-empty"[^>]*onclick="startEmptyTable\(\)"[^>]*>Start with an empty table<\/button>/.test(m[1]), m[1]);
+  assert(!/tabindex="-1"|\bdisabled\b/.test(m[1]));
+}
+
+// ---- "Try with sample data" loads the selected return's sample into Step 2 and clears the panel ----
+(async () => {
+  for (const rt of ['T4', 'T5018']) {
+    const fetched = [];
+    const fetch = url => { fetched.push(url); return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(fs.readFileSync(path.join(ROOT, url))) }); };
+    const { app, named } = setup(rt, { fetch });
+    app.loadFile('notes.txt', Buffer.from('x'));
+    await app.run("loadSample(getSelectedReturnType(), 'home')");
+    assert.deepStrictEqual(fetched, [`templates/${rt}_Sample.csv`]);
+    assert.strictEqual(app.run('currentStep'), 2, rt);
+    assert(!shown(app, 'file-recovery') && !shown(app, 'file-error'), rt);
+    assert.strictEqual(named('sample_loaded').length, 1);
+  }
+  { // the sample can't be fetched: the error and the panel stay, with the download link as the way out
+    const { app } = setup('T4', { fetch: () => Promise.reject(new Error('offline')) });
+    await app.run("loadSample('T4', 'home')");
+    assert(shown(app, 'file-error') && shown(app, 'file-recovery') && !shown(app, 'recovery-empty'));
+  }
+  console.log('file-errors.test.js: all passed');
+})();
