@@ -209,7 +209,7 @@ function onReturnTypeChange(source) {
 
   // If a file is already open (even with every row deleted), re-map
   if (headers.length > 0) {
-    autoMapColumns();
+    if (book) autoMapColumns(); else remapManualTable();
     openEditor();
     goToStep(2); // Jump back to step 2 automatically if they change type mid-flow
   }
@@ -287,6 +287,32 @@ function showFileError(msg, category, hint, ext) {
   hintEl.textContent = hint || '';
   hintEl.classList.toggle('hidden', !hint);
   document.getElementById('recovery-empty').classList.toggle('hidden', category !== 'no_data_rows');
+}
+
+// Step 1 "Enter slips directly" (entryPoint 'step1') and "Start with an empty table" after an error ('error_recovery')
+function startManualEntry(entryPoint) {
+  track('manual_entry_started', { return_type: getSelectedReturnType(), entry_point: entryPoint });
+  startEmptyTable();
+}
+
+// A table typed in by hand (no file) under a new return: the new return's CRA columns, by position. A column moves
+// under the CRA column with its name, or with the same field in any return (Address); other columns that hold typed
+// values stay, under their names, as Ignored columns. So a switch there and back puts every value where it was.
+function remapManualTable() {
+  const fields = getReturnConfig().fields;
+  const keyOf = h => Object.values(RETURN_TYPES).flatMap(rt => rt.fields).find(f => f.label === h)?.key;
+  const used = new Set();
+  const from = fields.map(f => {
+    let c = headers.indexOf(f.label);
+    if (c < 0 || used.has(c)) c = headers.findIndex((h, i) => !used.has(i) && keyOf(h) === f.key);
+    if (c >= 0) used.add(c);
+    return c;
+  });
+  const kept = headers.map((_, c) => c).filter(c => !used.has(c) && parsedData.some(row => String(row[c] ?? '').trim() !== ''));
+  headers = [...fields.map(f => f.label), ...kept.map(c => headers[c])];
+  parsedData = parsedData.map(row => [...from.map(c => (c >= 0 ? row[c] : '')), ...kept.map(c => row[c])]);
+  autoMapColumns();
+  fields.forEach((f, i) => { columnMap[f.key] = i; });
 }
 
 // "Start with an empty table": Step 2 with one blank row and a column for each of the return's CRA columns

@@ -52,6 +52,7 @@ See [ROADMAP.md](ROADMAP.md) for what's planned next.
   - `samples-per-return.test.js` — each sample under its own return: well-formed CRA shape (Submission/T619/Return), real amounts, totals; under any other return: blocked with an error; injected leading-zero IDs survive
   - `identifiers.test.js` — SIN / BN / foreign tax ID / ZIP keep leading zeros (CSV in UTF-8, UTF-16LE/BE; XLSX)
   - `file-formats.test.js` — ODS / XLSM / XLSB / TSV open like the CSV (accents, leading zeros); `.numbers` refused with its export hint; a PDF or XML under any accepted extension rejected
+  - `manual-entry.test.js` — Step 1 "Enter slips directly": blank table of the CRA columns, `manual_entry_started` with `entry_point`, rows typed in make the golden XML (and pass the XSD), a return change keeps every typed value
   - `xsd.test.js` — every sample and golden input, made in both schema modes, validated against CRA's own XSDs (needs `python3` + `lxml`; skips loudly without them)
   - `seasonal.test.js` — default tax year, target schema by date, T619 account / RepID / submission ref ID, NR4 Canadian tax ID, landing-page deep links
   - `analytics.test.js`, `ux.test.js`, `validate.test.js` — GA4 funnel events (no-PII scan), Step 2/3 UX, SIN/BN helpers

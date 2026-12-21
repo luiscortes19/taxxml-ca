@@ -151,6 +151,7 @@
           <input type="file" id="file-input" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.tsv" hidden>
         </div>
         <p class="sample-line"><button type="button" class="btn btn-ghost" id="try-sample" data-cta="sample_try" onclick="loadSample(getSelectedReturnType(), 'home')">No file handy? Try it with sample data</button></p>
+        <p class="sample-line"><button type="button" class="btn btn-ghost" id="manual-entry" onclick="startManualEntry('step1')">Enter slips directly (no spreadsheet)</button></p>
         <p class="sample-line">Not sure how to lay out your columns? <a href="templates/T4_Sample.csv" download id="sample-link">Download the T4 sample spreadsheet</a></p>
         <div id="file-info" class="file-info hidden"></div>
         <p id="file-error" class="field-error hidden" role="alert"></p>
@@ -159,7 +160,7 @@
           <div class="file-recovery-actions">
             <button type="button" class="btn btn-ghost" id="recovery-sample" onclick="loadSample(getSelectedReturnType(), 'home')">Try with sample data</button>
             <a class="btn btn-ghost" href="templates/T4_Sample.csv" download id="recovery-download">Download the T4 sample spreadsheet</a>
-            <button type="button" class="btn btn-ghost hidden" id="recovery-empty" onclick="startEmptyTable()">Start with an empty table</button>
+            <button type="button" class="btn btn-ghost hidden" id="recovery-empty" onclick="startManualEntry('error_recovery')">Start with an empty table</button>
           </div>
         </div>
         <div class="btn-row btn-row-end hidden" id="step1-actions">

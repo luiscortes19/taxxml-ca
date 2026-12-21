@@ -250,7 +250,7 @@ for (const rt of ['T4', 'T5018', 'NR4', 'T1204']) {
   assert(/<p id="file-hint"[^>]*><\/p>/.test(m[1]));
   assert(/<button type="button"[^>]*id="recovery-sample"[^>]*onclick="loadSample\(getSelectedReturnType\(\), 'home'\)"[^>]*>Try with sample data<\/button>/.test(m[1]), m[1]);
   assert(/<a [^>]*href="templates\/T4_Sample\.csv"[^>]*download[^>]*id="recovery-download"[^>]*>Download the T4 sample spreadsheet<\/a>/.test(m[1]), m[1]);
-  assert(/<button type="button"[^>]*id="recovery-empty"[^>]*onclick="startEmptyTable\(\)"[^>]*>Start with an empty table<\/button>/.test(m[1]), m[1]);
+  assert(/<button type="button"[^>]*id="recovery-empty"[^>]*onclick="startManualEntry\('error_recovery'\)"[^>]*>Start with an empty table<\/button>/.test(m[1]), m[1]);
   assert(!/tabindex="-1"|\bdisabled\b/.test(m[1]));
 }
 
