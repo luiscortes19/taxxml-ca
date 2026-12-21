@@ -412,6 +412,20 @@ select.form-control { cursor: pointer; }
 .ed-table .cell-mapped { text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
 .ed-tip.is-mapped { border-left: 4px solid var(--rule-soft); }
 .ed-note { margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--ink-2); }
+/* Which sheet and which row hold the column names */
+.ed-source { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; margin: 0.4rem 0; font-size: 0.85rem; }
+.ed-choose { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; max-width: 100%; }
+.ed-choose label { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.ed-choose select {
+  min-width: 0; max-width: min(22rem, 100%); padding: 0.3rem 0.5rem; border-radius: var(--radius-sm);
+  background: var(--sheet); border: 1px solid var(--rule); color: var(--ink); font: inherit; cursor: pointer; text-overflow: ellipsis;
+}
+.ed-choose select:hover { border-color: var(--ink-3); }
+.ed-source .ed-note { margin: 0; }
+/* The first required CRA column with no column, after a blocked Continue or Generate */
+.ed-slot.is-flagged { outline: 3px solid #B26A00; outline-offset: -3px; animation: ed-flag 0.6s ease-in-out 3; }
+@keyframes ed-flag { 50% { background: #FBDFA8; } }
+@media (prefers-reduced-motion: reduce) { .ed-slot.is-flagged { animation: none; } }
 .ed-tip {
   position: fixed; z-index: 50; max-width: 20rem; padding: 0.35rem 0.6rem; border-radius: var(--radius-sm); pointer-events: none;
   font-size: 0.8rem; line-height: 1.35; color: #fff; background: var(--ink); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);

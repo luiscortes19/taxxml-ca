@@ -149,6 +149,7 @@ function resetAll() {
   tableExited('reset'); // before the file is cleared, so it reports the table being left
   parsedData = [];
   headers = [];
+  book = null;
   xmlOutput = '';
   columnMap = {};
   setDemoMode(false);
@@ -287,6 +288,7 @@ function startEmptyTable() {
   const fields = getReturnConfig().fields;
   headers = fields.map(f => f.label);
   parsedData = [headers.map(() => '')];
+  book = null;
   setDemoMode(false);
   document.getElementById('file-info').classList.add('hidden');
   document.getElementById('step1-actions').classList.remove('hidden');
@@ -333,6 +335,100 @@ function sniffNonSpreadsheet(bytes) {
 
 const READ_ERROR_MSG = "We couldn't read this file. Check that it is a valid Excel (.xlsx, .xls) or CSV file, then try again.";
 
+// ============================================================
+// THE OPEN WORKBOOK: which sheet, and which of its rows, holds the column names. Kept so Step 2's Sheet and
+// Header row pickers can read the file again with no new upload. null = no file (start, reset, empty table).
+// ============================================================
+let book = null; // { wb, name, ext, sheets (read so far), sheet (index), headerRow (index in that sheet's raw rows), note }
+const HEADER_SCAN = 10; // the non-empty rows looked at, and offered, as the header row
+
+// One sheet's rows, read once: raw (every row), filled (indexes of the non-empty ones), top (sheet row of raw[0], 0-based)
+function sheetData(b, i) {
+  if (b.sheets[i]) return b.sheets[i];
+  const ws = b.wb.Sheets[b.wb.SheetNames[i]] || {};
+  Object.keys(ws).forEach(k => { if (k[0] !== '!') keepDigitText(ws[k], b.ext === 'csv'); }); // keep SIN/BN/ZIP leading zeros
+  const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  const filled = [];
+  raw.forEach((row, r) => { if (row.some(cell => cell !== '')) filled.push(r); });
+  return (b.sheets[i] = { raw, filled, top: ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0 });
+}
+
+const headerCells = row => row.map(h => String(h || '').trim());
+const headerCandidates = s => s.filled.slice(0, HEADER_SCAN);
+
+// The header row of a sheet: its first non-empty row, unless that looks like a title (one filled cell, or no cell
+// that names a column of the selected return) and a later row names more columns. -1 for an empty sheet.
+// ponytail: scored against the return selected when the file opens; a file opened under the wrong return keeps
+// row 1 and the user picks the row in Step 2. Detect again on a return change if that turns out to be common.
+function detectHeaderRow(s) {
+  const rows = headerCandidates(s);
+  if (!rows.length) return -1;
+  const score = r => Object.values(mapColumns(headerCells(s.raw[r]))).filter(c => c >= 0).length;
+  let best = rows[0], bestScore = score(best);
+  if (s.raw[best].filter(cell => cell !== '').length > 1 && bestScore > 0) return best;
+  rows.slice(1).forEach(r => { const n = score(r); if (n > bestScore) { best = r; bestScore = n; } });
+  return best;
+}
+
+// "Detected headers on row 3." when the header row isn't the sheet's row 1
+function detectedNote(b) {
+  const row = sheetData(b, b.sheet).top + b.headerRow + 1;
+  return row > 1 ? `Detected headers on row ${row}.` : '';
+}
+
+// Reads the picked sheet from the picked header row down, then maps the columns and draws Step 2 again
+function loadBookRows() {
+  const s = sheetData(book, book.sheet);
+  headers = headerCells(s.raw[book.headerRow]);
+  parsedData = s.raw.slice(book.headerRow + 1).filter(row => row.some(cell => cell !== ''));
+  const info = document.getElementById('file-info');
+  info.innerHTML = `<i data-lucide="check-circle" class="icon-sm"></i> ${escapeXml(book.name)} &mdash; ${parsedData.length} rows, ${headers.length} columns`;
+  info.classList.remove('hidden');
+  if (window.lucide) window.lucide.createIcons();
+  autoMapColumns();
+  openEditor();
+}
+
+// Sheet picker. An empty sheet is refused: the table stays and the picker goes back.
+function setSheet(i) {
+  if (!book || !book.wb.SheetNames[i]) return;
+  const s = sheetData(book, i);
+  if (!s.filled.length) { book.note = `Sheet "${book.wb.SheetNames[i]}" is empty.`; renderSource(); return; }
+  book.sheet = i;
+  book.headerRow = detectHeaderRow(s);
+  book.note = detectedNote(book);
+  loadBookRows();
+}
+
+// Header row picker: r is one of the offered rows
+function setHeaderRow(r) {
+  if (!book || !headerCandidates(sheetData(book, book.sheet)).includes(r)) return;
+  book.headerRow = r;
+  book.note = '';
+  loadBookRows();
+}
+
+// Step 2's Sheet and Header row pickers and the notice beside them
+function renderSource() {
+  document.getElementById('editor-source').classList.toggle('hidden', !book);
+  if (!book) return;
+  const names = book.wb.SheetNames, s = sheetData(book, book.sheet);
+  const fill = (id, opts, value) => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = opts.map(([v, text]) => `<option value="${v}"${v === value ? ' selected' : ''}>${escapeXml(text)}</option>`).join('');
+    sel.value = value;
+  };
+  document.getElementById('sheet-picker-group').classList.toggle('hidden', names.length < 2);
+  fill('sheet-picker', names.map((n, i) => [i, n]), book.sheet);
+  fill('header-row-picker', headerCandidates(s).map(r => {
+    const cells = s.raw[r].map(cell => String(cell).trim()).filter(Boolean).join(', ');
+    return [r, `Row ${s.top + r + 1}: ${cells.length > 60 ? cells.slice(0, 60) + '…' : cells}`];
+  }), book.headerRow);
+  const note = document.getElementById('editor-source-note');
+  note.textContent = book.note;
+  note.classList.toggle('hidden', !book.note);
+}
+
 // Parses the file bytes and moves to Step 2. isSample: the one-click sample (fetched, not chosen by the user).
 function openWorkbook(buffer, name, ext, isSample) {
     const bytes = new Uint8Array(buffer);
@@ -351,25 +447,18 @@ function openWorkbook(buffer, name, ext, isSample) {
       return;
     }
     try {
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      Object.keys(ws).forEach(k => { if (k[0] !== '!') keepDigitText(ws[k], ext === 'csv'); }); // keep SIN/BN/ZIP leading zeros
-      const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      // The first sheet with rows under a header row. Nothing is replaced until one is found: a failed open leaves the open file alone.
+      const next = { wb, name, ext, sheets: [], sheet: 0, headerRow: 0, note: '' };
+      const names = wb.SheetNames;
+      next.sheet = names.findIndex((_, i) => { const s = sheetData(next, i); return s.filled.some(r => r > detectHeaderRow(s)); });
+      if (next.sheet < 0) { showFileError('File has no data rows.', 'no_data_rows'); return; }
+      next.headerRow = detectHeaderRow(sheetData(next, next.sheet));
+      next.note = [next.sheet > 0 ? `Sheet "${names[0]}" was empty; loaded "${names[next.sheet]}".` : '', detectedNote(next)].filter(Boolean).join(' ');
+      book = next;
 
-      const rows = raw.slice(1).filter(row => row.some(cell => cell !== ''));
-      if (!rows.length) { showFileError('File has no data rows.', 'no_data_rows'); return; }
-
-      headers = raw[0].map(h => String(h || '').trim());
-      parsedData = rows;
-
-      const info = document.getElementById('file-info');
-      info.innerHTML = `<i data-lucide="check-circle" class="icon-sm"></i> ${escapeXml(name)} &mdash; ${parsedData.length} rows, ${headers.length} columns`;
       setDemoMode(isSample);
-      info.classList.remove('hidden');
       document.getElementById('step1-actions').classList.remove('hidden');
-      if (window.lucide) window.lucide.createIcons();
-
-      autoMapColumns();
-      openEditor();
+      loadBookRows();
       goToStep(2, undefined, false);
       if (!returnChosen) { returnChosen = true; track('return_selected', { return_type: getSelectedReturnType(), selection_source: 'default' }); }
       track('file_opened', { return_type: getSelectedReturnType(), is_sample: isSampleFile(),
@@ -398,14 +487,19 @@ let menuCol = null; // the column whose "⋯" menu is open
 let ignoredOpen = false; // the Ignored columns tray (desktop); always open on a touch screen
 
 function autoMapColumns() {
+  columnMap = mapColumns(headers);
+}
+
+// The selected return's field key -> index in hdrs of the column that fills it (-1 = none), by keyword
+function mapColumns(hdrs) {
   const config = getReturnConfig();
-  columnMap = {};
+  const columnMap = {};
   const usedColumns = new Set();
 
   // Score each (field, column) pair by keyword match length (longer = more specific = better)
   const candidates = [];
   config.fields.forEach(field => {
-    headers.forEach((h, colIdx) => {
+    hdrs.forEach((h, colIdx) => {
       // Keywords match at the start of a word, so "sin" doesn't hit "Business Type"
       const words = ' ' + h.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
       field.autoMatch.forEach(keyword => {
@@ -432,6 +526,7 @@ function autoMapColumns() {
   config.fields.forEach(f => {
     if (!(f.key in columnMap)) columnMap[f.key] = -1;
   });
+  return columnMap;
 }
 
 // A new file or return: first page, all rows, no stale Continue error
@@ -443,6 +538,7 @@ function openEditor() {
   document.getElementById('editor-toast').classList.add('hidden');
   onlyProblems = document.getElementById('editor-only-problems').checked = false;
   document.getElementById('editor-errors').classList.add('hidden');
+  renderSource();
   refreshEditor();
 }
 
@@ -1679,17 +1775,36 @@ function checkRequiredColumns() {
   box.innerHTML = unmapped.length
     ? `<h4>Pick a column for ${unmapped.length === 1 ? 'this required field' : `these ${unmapped.length} required fields`} before you continue</h4>` +
       `<ul>${unmapped.map(f => `<li>${escapeXml(f.label)}</li>`).join('')}</ul>` +
-      `<p>Put the column of your file that holds it under that CRA column: move it there with ← and → beside its name, drag it there, or, if it's under Ignored columns, pick the CRA column in its “Use column” menu. If none fits, add that column to your spreadsheet and open it again, or check that ${getSelectedReturnType()} is the right return for this file.</p>`
+      `<p>Put the column of your file that holds it under that CRA column: move it there with ← and → beside its name, drag it there, or, if it's under Ignored columns, pick the CRA column in its “Use column” menu. If none fits, add that column to your spreadsheet and open it again, or check that ${getSelectedReturnType()} is the right return for this file.</p>` +
+      headerRowHint(unmapped)
     : '';
   box.classList.toggle('hidden', !unmapped.length);
   return !unmapped.length;
 }
 
+// Several required fields with no column, and other rows (or sheets) the names could be on: the wrong header row is the likely cause
+function headerRowHint(unmapped) {
+  if (!book || unmapped.length < 2) return '';
+  const sheets = book.wb.SheetNames.length > 1;
+  if (!sheets && headerCandidates(sheetData(book, book.sheet)).length < 2) return '';
+  return `<p><strong>Do the column names in the table look wrong?</strong> Pick the row that holds them under “Header row”${sheets ? ', or another sheet under “Sheet”' : ''}, above the table.</p>`;
+}
+
+// Scrolls to the first required CRA column with no column of the file, and marks it until the table is next drawn
+function flagMissingColumn() {
+  const first = unmappedRequired()[0];
+  const th = first && document.querySelector(`#editor-thead th.ed-slot[data-slot="${first.key}"]`);
+  if (!th) return;
+  th.classList.add('is-flagged');
+  th.scrollIntoView({ block: 'center', inline: 'center' });
+}
+
 // Step 2 "Continue": stop here, not after the user has filled in Step 3, when a required field has no column.
 // Row errors don't block here; Generate blocks on them.
 function continueFromEditor() {
-  if (checkRequiredColumns()) goToStep(3);
-  else track('table_error_state', { ...tableContext(), trigger: 'continue' });
+  if (checkRequiredColumns()) return goToStep(3);
+  track('table_error_state', { ...tableContext(), trigger: 'continue' });
+  flagMissingColumn();
 }
 
 function generateXML() {
@@ -1701,6 +1816,10 @@ function generateXML() {
       clearFieldErrors();
       track('table_error_state', { ...tableContext(), trigger: 'generate' });
       showGenerateErrors(unmapped.map(f => `No column is set to "${f.label}". Move a column under it in Step 2, or check that ${getSelectedReturnType()} is the right return for this file.`));
+      // the fix is in the table: take the user there, to the column that needs one
+      goToStep(2);
+      checkRequiredColumns();
+      flagMissingColumn();
       return;
     }
     config.generateXML();

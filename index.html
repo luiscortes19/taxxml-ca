@@ -180,6 +180,13 @@
         </div>
         <div id="editor-missing" class="errors-box ed-missing hidden"></div>
         <p id="editor-province-note" class="ed-note hidden" role="status" aria-live="polite"></p>
+        <div id="editor-source" class="ed-source hidden">
+          <span id="sheet-picker-group" class="ed-choose hidden"><label for="sheet-picker">Sheet</label>
+            <select id="sheet-picker" onchange="setSheet(+this.value)"></select></span>
+          <span class="ed-choose"><label for="header-row-picker">Header row</label>
+            <select id="header-row-picker" onchange="setHeaderRow(+this.value)"></select></span>
+          <p id="editor-source-note" class="ed-note hidden" role="status" aria-live="polite"></p>
+        </div>
         <div class="ed-tools">
           <p id="editor-status" class="ed-status" role="status" aria-live="polite"></p>
           <button type="button" class="btn btn-ghost" id="editor-next" onclick="nextProblem(1)">Next problem ▸</button>
