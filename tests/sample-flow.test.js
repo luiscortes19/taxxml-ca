@@ -32,7 +32,7 @@ const shown = (a, id) => !a.el(id).classList.contains('hidden');
     assert.deepStrictEqual(a.named('sample_loaded'), [{ return_type: rt, page: 'home' }]);
     // B's file_opened params, through the same code path as a real upload; the implicit return is reported once, first
     assert.deepStrictEqual(a.named('file_opened'), [{ return_type: rt, is_sample: true, rows_bucket: '2-5', required_unmapped: 0 }]);
-    assert.deepStrictEqual(a.named('return_selected'), [{ return_type: rt, source: 'default' }]);
+    assert.deepStrictEqual(a.named('return_selected'), [{ return_type: rt, selection_source: 'default' }]);
     assert(a.events.findIndex(e => e[0] === 'return_selected') < a.events.findIndex(e => e[0] === 'file_opened'));
     a.run('continueFromEditor()');
     assert.strictEqual(a.run('currentStep'), 3, `${rt}: required columns of the sample are mapped`);
@@ -70,7 +70,7 @@ const shown = (a, id) => !a.el(id).classList.contains('hidden');
     assert.deepStrictEqual(a.named('sample_loaded'), [{ return_type: 'NR4', page: 'landing' }]);
     assert.strictEqual(a.run('currentStep'), 2);
     // PR A's ?return= parser chose the return: one 'landing', no 'default' (and no separate 'sample' source)
-    assert.deepStrictEqual(a.named('return_selected'), [{ return_type: 'NR4', source: 'landing' }]);
+    assert.deepStrictEqual(a.named('return_selected'), [{ return_type: 'NR4', selection_source: 'landing' }]);
     assert.deepStrictEqual(a.named('file_opened').map(p => p.is_sample), [true]);
   }
   { // same parser as ?return=: any case
@@ -194,7 +194,7 @@ const shown = (a, id) => !a.el(id).classList.contains('hidden');
     const a = app('T4', { session: {} });
     await a.run(`loadSample('T5018', 'home')`);
     a.run(`chooseIntent('for_client')`);
-    const ALLOWED = { return_type: /^(T4|T1204|T5018|NR4)$/, page: /^(home|landing)$/, is_sample: /^(true|false)$/, source: /^default$/,
+    const ALLOWED = { return_type: /^(T4|T1204|T5018|NR4)$/, page: /^(home|landing)$/, is_sample: /^(true|false)$/, selection_source: /^default$/,
                       rows_bucket: /^2-5$/, required_unmapped: /^0$/, direction: /^(forward|back|reset)$/,
                       intent: /^(filing_now|exploring_format|for_client)$/, step: /^[1-4]$/,
                       // table_shown: the sample's table, clean

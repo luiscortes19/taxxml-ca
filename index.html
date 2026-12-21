@@ -154,6 +154,14 @@
         <p class="sample-line">Not sure how to lay out your columns? <a href="templates/T4_Sample.csv" download id="sample-link">Download the T4 sample spreadsheet</a></p>
         <div id="file-info" class="file-info hidden"></div>
         <p id="file-error" class="field-error hidden" role="alert"></p>
+        <div id="file-recovery" class="file-recovery hidden">
+          <p id="file-hint" class="file-hint hidden"></p>
+          <div class="file-recovery-actions">
+            <button type="button" class="btn btn-ghost" id="recovery-sample" onclick="loadSample(getSelectedReturnType(), 'home')">Try with sample data</button>
+            <a class="btn btn-ghost" href="templates/T4_Sample.csv" download id="recovery-download">Download the T4 sample spreadsheet</a>
+            <button type="button" class="btn btn-ghost hidden" id="recovery-empty" onclick="startEmptyTable()">Start with an empty table</button>
+          </div>
+        </div>
         <div class="btn-row btn-row-end hidden" id="step1-actions">
           <button class="btn btn-primary" onclick="goToStep(2)">Continue to your data →</button>
         </div>
@@ -172,6 +180,13 @@
         </div>
         <div id="editor-missing" class="errors-box ed-missing hidden"></div>
         <p id="editor-province-note" class="ed-note hidden" role="status" aria-live="polite"></p>
+        <div id="editor-source" class="ed-source hidden">
+          <span id="sheet-picker-group" class="ed-choose hidden"><label for="sheet-picker">Sheet</label>
+            <select id="sheet-picker" onchange="setSheet(+this.value)"></select></span>
+          <span class="ed-choose"><label for="header-row-picker">Header row</label>
+            <select id="header-row-picker" onchange="setHeaderRow(+this.value)"></select></span>
+          <p id="editor-source-note" class="ed-note hidden" role="status" aria-live="polite"></p>
+        </div>
         <div class="ed-tools">
           <p id="editor-status" class="ed-status" role="status" aria-live="polite"></p>
           <button type="button" class="btn btn-ghost" id="editor-next" onclick="nextProblem(1)">Next problem ▸</button>
@@ -217,6 +232,7 @@
     <div class="wizard-step hidden" id="step-3">
       <div class="card">
         <h3>Filing Details</h3>
+        <div id="details-errors" class="errors-box details-errors hidden" role="alert"></div>
 
         <div class="form-section">
           <h4>T619 — Transmitter Information</h4>
@@ -368,7 +384,10 @@
                 <input type="number" id="t5018-fiscal-year" class="form-control" min="2000" max="2099" required>
               </div>
             </div>
-            <span class="field-hint">T5018 uses fiscal period end date instead of taxation year. Enter the last day of your fiscal year.</span>
+            <div class="fiscal-quick">
+              <button type="button" class="btn btn-ghost" id="t5018-calendar-year" onclick="setCalendarYearEnd()">Calendar year (Dec 31)</button>
+              <span class="field-hint">T5018 uses fiscal period end date instead of taxation year. Enter the last day of your fiscal year.</span>
+            </div>
           </div>
 
           <!-- NR4-specific fields -->

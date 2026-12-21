@@ -62,11 +62,12 @@
       <li>Transmitter CRA account number, RepID (Represent a Client), transmitter name, submission reference ID, language, contact name, phone, and email</li>
       <li>Payer or employer account number, NR4 non-resident account number, organization name, address, city, province, postal code, contact name, and phone</li>
       <li>T4 dental benefit code (Box 45), when that field is on the form</li>
+      <li>T5018 fiscal-period end date (day, month, and year), when those fields are on the form</li>
     </ul>
     <p>When those details are restored, the last character of the submission reference ID is advanced (for example, A becomes B) so a later download is less likely to reuse the same reference.</p>
     <p>The <strong>Try it with sample data</strong> button fills empty filing fields with made-up demo values. Those demo values are not saved, and they are cleared when you open your own file.</p>
     <p>If you answer or close the “What brings you here?” question, the site stores the flag <strong>taxxml_intent_asked</strong> in this browser’s <strong>sessionStorage</strong> so it does not ask again until you close the tab. Your answer itself is not stored.</p>
-    <p>What is not saved in localStorage: the spreadsheet, the generated XML, the taxation year, the report type (original, amendment, or cancel), and the T5018 fiscal-period end date.</p>
+    <p>What is not saved in localStorage: the spreadsheet, the generated XML, the taxation year, and the report type (original, amendment, or cancel).</p>
     <p>You can remove the saved details with the <strong>Clear</strong> link on the filing step, or by clearing site data for taxxml.ca in your browser. Anyone who uses the same browser profile can see the saved fields.</p>
 
     <h2>What leaves the browser</h2>
@@ -77,7 +78,7 @@
     <p><strong>Google Analytics 4.</strong> Pages load Google’s tag from <code>www.googletagmanager.com</code> with measurement ID <strong>G-E2F5Q3RZVH</strong>. Local copies of the site (<code>localhost</code>, <code>127.0.0.1</code>, or a file opened from disk) don’t load it. Besides pageviews, the site sends a few usage events: <code>return_selected</code>, <code>file_opened</code>, <code>file_parse_error</code>, <code>step_reached</code>, <code>picker_opened</code>, <code>generate_clicked</code>, <code>validation_failed</code>, <code>validation_passed</code>, <code>xml_downloaded</code>, <code>start_fresh</code>, <code>cta_click</code>, <code>sample_downloaded</code>, <code>sample_loaded</code>, <code>intent_selected</code>, <code>column_remapped</code>, <code>cell_edited</code>, <code>table_shown</code>, <code>table_error_state</code>, <code>table_exited</code>, <code>row_deleted</code>, <code>table_menu_opened</code>, <code>table_help_opened</code>, <code>table_hscroll</code>, <code>province_mapped</code>, and <code>app_error</code>. They carry only these values:</p>
     <ul>
       <li>the return type (<code>return_type</code>);</li>
-      <li>how the return was chosen (<code>source</code>: <code>default</code> when a file is opened with the preselected return, <code>landing</code> when a guide page’s link chose it, <code>hero</code> for the buttons at the top of the home page, or <code>dropdown</code> for the Step 1 list);</li>
+      <li>how the return was chosen (<code>selection_source</code>: <code>default</code> when a file is opened with the preselected return, <code>landing</code> when a guide page’s link chose it, <code>hero</code> for the buttons at the top of the home page, or <code>dropdown</code> for the Step 1 list);</li>
       <li>the step number and whether you moved forward, back, or started over (<code>step</code>, <code>direction</code>);</li>
       <li>an error count and a general error category (<code>error_count</code>, <code>error_category</code>);</li>
       <li>for <code>validation_failed</code>, the name of the first field that failed (<code>first_error_field</code>). This is one of the converter’s own column or form-field names, such as <code>sin</code> or <code>tx-email</code>. Anything else, including your own column headers, is sent as <code>other</code>;</li>

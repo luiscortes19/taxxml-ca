@@ -20,7 +20,7 @@ for (const page of ['terms.html', 'privacy.html']) {
   assert(events.includes('app_error'), 'report.js sends app_error');
   for (const e of events) assert(privacy.includes(`<code>${e}</code>`), `privacy.html names event ${e}`);
   // ...and every event parameter, by name
-  for (const p of ['return_type', 'source', 'step', 'direction', 'error_count', 'error_category', 'first_error_field',
+  for (const p of ['return_type', 'selection_source', 'step', 'direction', 'error_count', 'error_category', 'first_error_field',
                    'is_sample', 'rows_bucket', 'required_unmapped', 'page', 'cta', 'traffic_type', 'debug_mode', 'field', 'method', 'error_kind',
                    'cols_bucket', 'error_cells', 'warning_cells', 'error_cells_bucket', 'error_field_list', 'error_by_field', 'trigger',
                    'exit_reason', 'transport_type', 'step2_seconds_bucket', 'step2_seconds', 'remaps_count', 'edits_count', 'deletes_count', 'help_kind'])

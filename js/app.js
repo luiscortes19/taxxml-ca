@@ -149,11 +149,13 @@ function resetAll() {
   tableExited('reset'); // before the file is cleared, so it reports the table being left
   parsedData = [];
   headers = [];
+  book = null;
   xmlOutput = '';
   columnMap = {};
   setDemoMode(false);
   document.getElementById('file-info').classList.add('hidden');
   document.getElementById('file-input').value = '';
+  showFileError('');
   goToStep(1, 'reset');
 }
 
@@ -162,14 +164,14 @@ function resetAll() {
 // ============================================================
 let returnChosen = false; // false until the visitor picks a return; a file opened before that used the preselected one
 
-// source: how the return was chosen, for GA4: 'landing' (page load from a guide page) | 'hero' | 'dropdown'.
+// source: how the return was chosen, sent to GA4 as selection_source (GA4 keeps `source` for the traffic source): 'landing' (page load from a guide page) | 'hero' | 'dropdown'.
 // 'default' is sent lazily by handleFile instead, so return_selected never doubles as a pageview count.
 function onReturnTypeChange(source) {
   const rt = getSelectedReturnType();
   const config = RETURN_TYPES[rt];
   if (source) { // page load without ?return= sets up the UI silently
     returnChosen = true;
-    track('return_selected', { return_type: rt, source });
+    track('return_selected', { return_type: rt, selection_source: source });
   }
   suggestSubmissionRef();
 
@@ -182,6 +184,10 @@ function onReturnTypeChange(source) {
   const sampleLink = document.getElementById('sample-link');
   sampleLink.href = `templates/${rt}_Sample.csv`;
   sampleLink.textContent = `Download the ${rt} sample spreadsheet`;
+  showFileError(''); // the error was about the last file, under the last return
+  const recoveryLink = document.getElementById('recovery-download');
+  recoveryLink.href = sampleLink.href;
+  recoveryLink.textContent = sampleLink.textContent;
 
   // Update Step 3 summary section header
   document.getElementById('summary-section-title').textContent = config.summaryLabel;
@@ -197,6 +203,8 @@ function onReturnTypeChange(source) {
   document.getElementById('nr4-specific-fields').classList.toggle('hidden', rt !== 'NR4');
   // NR4 identifies the payer by NR account number, not a 15-char BN
   document.getElementById('py-bn-group').classList.toggle('hidden', rt === 'NR4');
+  // T5018 is filed under the RZ program; T4 and T1204 under payroll (RP)
+  document.getElementById('py-bn').placeholder = rt === 'T5018' ? '123456789RZ0001' : '123456789RP0001';
   clearFieldErrors();
 
   // If a file is already open (even with every row deleted), re-map
@@ -253,23 +261,58 @@ function suggestSubmissionRef() {
 }
 
 // category goes to GA4; msg (may hold the file name) stays on screen only
-function showFileError(msg, category) {
+// Plain-language fixes for the common causes of a file we can't open
+const FILE_HINTS = {
+  numbers: 'In Apple Numbers, go to File > Export To > Excel or CSV.',
+  ods: 'In LibreOffice Calc, use Save As and choose .xlsx or .csv.',
+  password: 'Remove the password in Excel and save the file again.',
+  pdfXml: 'Export your payroll or contractor data as .xlsx or .csv instead of uploading a PDF or XML file.',
+};
+const EXT_HINTS = { numbers: FILE_HINTS.numbers, ods: FILE_HINTS.ods, pdf: FILE_HINTS.pdfXml, xml: FILE_HINTS.pdfXml };
+
+// Shows a Step 1 file error with its ways forward (#file-recovery); showFileError('') clears both.
+// hint: one of FILE_HINTS, when we know the cause.
+function showFileError(msg, category, hint) {
   if (category) track('file_parse_error', { return_type: getSelectedReturnType(), error_category: category });
   const el = document.getElementById('file-error');
   el.textContent = msg;
   el.classList.toggle('hidden', !msg);
+  document.getElementById('file-recovery').classList.toggle('hidden', !msg);
+  const hintEl = document.getElementById('file-hint');
+  hintEl.textContent = hint || '';
+  hintEl.classList.toggle('hidden', !hint);
+  document.getElementById('recovery-empty').classList.toggle('hidden', category !== 'no_data_rows');
+}
+
+// "Start with an empty table": Step 2 with one blank row and a column for each of the return's CRA columns
+function startEmptyTable() {
+  showFileError('');
+  const fields = getReturnConfig().fields;
+  headers = fields.map(f => f.label);
+  parsedData = [headers.map(() => '')];
+  book = null;
+  setDemoMode(false);
+  document.getElementById('file-info').classList.add('hidden');
+  document.getElementById('step1-actions').classList.remove('hidden');
+  autoMapColumns();
+  fields.forEach((f, i) => { columnMap[f.key] = i; }); // by position, not by keyword: every column is ours
+  openEditor();
+  goToStep(2, undefined, false);
+  tableShown();
 }
 
 function handleFile(file) {
   showFileError('');
   const ext = file.name.split('.').pop().toLowerCase();
   if (!['xlsx', 'xls', 'csv'].includes(ext)) {
-    showFileError('Please upload a valid Excel (.xlsx, .xls) or CSV file.', 'unsupported_type');
+    showFileError('Please upload a valid Excel (.xlsx, .xls) or CSV file.', 'unsupported_type', Object.hasOwn(EXT_HINTS, ext) ? EXT_HINTS[ext] : '');
     return;
   }
 
   const reader = new FileReader();
   reader.onload = e => openWorkbook(e.target.result, file.name, ext, false);
+  // The browser couldn't read the file (moved, deleted, no permission): the user's to fix, not a crash
+  reader.onerror = () => showFileError("We couldn't open this file from your computer. Check that it still exists and isn't open in another program, then try again.", 'read_error');
   reader.readAsArrayBuffer(file);
 }
 
@@ -281,38 +324,152 @@ function csvText(bytes) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; } // not valid UTF-8 -> Windows-1252
 }
 
+// A PDF or an XML file (a CRA submission, say) renamed .xls / .xlsx / .csv: SheetJS would load it as junk rows or
+// throw. Returns 'PDF', 'XML' or null, from the first bytes (after a BOM and blank space). The two XML-looking
+// formats that are spreadsheets pass: Excel 2003 XML, and the HTML tables many systems export as .xls.
+// ponytail: looks at the first 2 KB only; a CSV whose first cell is itself an XML tag reads as XML.
+function sniffNonSpreadsheet(bytes) {
+  const head = String.fromCharCode(...bytes.subarray(0, 2048)).replace(/\0/g, '').replace(/^(\xEF\xBB\xBF|\xFF\xFE|\xFE\xFF)/, '').trimStart();
+  if (head.startsWith('%PDF-')) return 'PDF';
+  if (!/^<(\?xml|[A-Za-z][\w:.-]*[\s>\/])/.test(head)) return null;
+  return /<(html|head|body|table|meta|style|div|Workbook)[\s>]|mso-application|urn:schemas-microsoft-com:office/i.test(head) ? null : 'XML';
+}
+
+const READ_ERROR_MSG = "We couldn't read this file. Check that it is a valid Excel (.xlsx, .xls) or CSV file, then try again.";
+
+// ============================================================
+// THE OPEN WORKBOOK: which sheet, and which of its rows, holds the column names. Kept so Step 2's Sheet and
+// Header row pickers can read the file again with no new upload. null = no file (start, reset, empty table).
+// ============================================================
+let book = null; // { wb, name, ext, sheets (read so far), sheet (index), headerRow (index in that sheet's raw rows), note }
+const HEADER_SCAN = 10; // the non-empty rows looked at, and offered, as the header row
+
+// One sheet's rows, read once: raw (every row), filled (indexes of the non-empty ones), top (sheet row of raw[0], 0-based)
+function sheetData(b, i) {
+  if (b.sheets[i]) return b.sheets[i];
+  const ws = b.wb.Sheets[b.wb.SheetNames[i]] || {};
+  Object.keys(ws).forEach(k => { if (k[0] !== '!') keepDigitText(ws[k], b.ext === 'csv'); }); // keep SIN/BN/ZIP leading zeros
+  const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  const filled = [];
+  raw.forEach((row, r) => { if (row.some(cell => cell !== '')) filled.push(r); });
+  return (b.sheets[i] = { raw, filled, top: ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0 });
+}
+
+const headerCells = row => row.map(h => String(h || '').trim());
+const headerCandidates = s => s.filled.slice(0, HEADER_SCAN);
+
+// The header row of a sheet: its first non-empty row, unless that looks like a title (one filled cell, or no cell
+// that names a column of the selected return) and a later row names more columns. -1 for an empty sheet.
+// ponytail: scored against the return selected when the file opens; a file opened under the wrong return keeps
+// row 1 and the user picks the row in Step 2. Detect again on a return change if that turns out to be common.
+function detectHeaderRow(s) {
+  const rows = headerCandidates(s);
+  if (!rows.length) return -1;
+  const score = r => Object.values(mapColumns(headerCells(s.raw[r]))).filter(c => c >= 0).length;
+  let best = rows[0], bestScore = score(best);
+  if (s.raw[best].filter(cell => cell !== '').length > 1 && bestScore > 0) return best;
+  rows.slice(1).forEach(r => { const n = score(r); if (n > bestScore) { best = r; bestScore = n; } });
+  return best;
+}
+
+// "Detected headers on row 3." when the header row isn't the sheet's row 1
+function detectedNote(b) {
+  const row = sheetData(b, b.sheet).top + b.headerRow + 1;
+  return row > 1 ? `Detected headers on row ${row}.` : '';
+}
+
+// Reads the picked sheet from the picked header row down, then maps the columns and draws Step 2 again
+function loadBookRows() {
+  const s = sheetData(book, book.sheet);
+  headers = headerCells(s.raw[book.headerRow]);
+  parsedData = s.raw.slice(book.headerRow + 1).filter(row => row.some(cell => cell !== ''));
+  const info = document.getElementById('file-info');
+  info.innerHTML = `<i data-lucide="check-circle" class="icon-sm"></i> ${escapeXml(book.name)} &mdash; ${parsedData.length} rows, ${headers.length} columns`;
+  info.classList.remove('hidden');
+  if (window.lucide) window.lucide.createIcons();
+  autoMapColumns();
+  openEditor();
+}
+
+// Sheet picker. An empty sheet is refused: the table stays and the picker goes back.
+function setSheet(i) {
+  if (!book || !book.wb.SheetNames[i]) return;
+  const s = sheetData(book, i);
+  if (!s.filled.length) { book.note = `Sheet "${book.wb.SheetNames[i]}" is empty.`; renderSource(); return; }
+  book.sheet = i;
+  book.headerRow = detectHeaderRow(s);
+  book.note = detectedNote(book);
+  loadBookRows();
+}
+
+// Header row picker: r is one of the offered rows
+function setHeaderRow(r) {
+  if (!book || !headerCandidates(sheetData(book, book.sheet)).includes(r)) return;
+  book.headerRow = r;
+  book.note = '';
+  loadBookRows();
+}
+
+// Step 2's Sheet and Header row pickers and the notice beside them
+function renderSource() {
+  document.getElementById('editor-source').classList.toggle('hidden', !book);
+  if (!book) return;
+  const names = book.wb.SheetNames, s = sheetData(book, book.sheet);
+  const fill = (id, opts, value) => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = opts.map(([v, text]) => `<option value="${v}"${v === value ? ' selected' : ''}>${escapeXml(text)}</option>`).join('');
+    sel.value = value;
+  };
+  document.getElementById('sheet-picker-group').classList.toggle('hidden', names.length < 2);
+  fill('sheet-picker', names.map((n, i) => [i, n]), book.sheet);
+  fill('header-row-picker', headerCandidates(s).map(r => {
+    const cells = s.raw[r].map(cell => String(cell).trim()).filter(Boolean).join(', ');
+    return [r, `Row ${s.top + r + 1}: ${cells.length > 60 ? cells.slice(0, 60) + '…' : cells}`];
+  }), book.headerRow);
+  const note = document.getElementById('editor-source-note');
+  note.textContent = book.note;
+  note.classList.toggle('hidden', !book.note);
+}
+
 // Parses the file bytes and moves to Step 2. isSample: the one-click sample (fetched, not chosen by the user).
 function openWorkbook(buffer, name, ext, isSample) {
+    const bytes = new Uint8Array(buffer);
+    const kind = sniffNonSpreadsheet(bytes);
+    if (kind) {
+      showFileError(`This is ${kind === 'PDF' ? 'a PDF' : 'an XML'} file, not a spreadsheet. Open the Excel (.xlsx, .xls) or CSV file that holds your rows.`, 'unsupported_type', FILE_HINTS.pdfXml);
+      return;
+    }
+    let wb;
     try {
-      const text = ext === 'csv' ? csvText(new Uint8Array(buffer)) : null;
-      const wb = text !== null ? XLSX.read(text, { type: 'string' }) : XLSX.read(buffer, { type: 'array' });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      Object.keys(ws).forEach(k => { if (k[0] !== '!') keepDigitText(ws[k], ext === 'csv'); }); // keep SIN/BN/ZIP leading zeros
-      const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      const text = ext === 'csv' ? csvText(bytes) : null;
+      wb = text !== null ? XLSX.read(text, { type: 'string' }) : XLSX.read(buffer, { type: 'array' });
+    } catch (err) {
+      // SheetJS couldn't read it: password-protected, corrupt, or not a spreadsheet at all. A bad file, not a bug of ours.
+      showFileError(READ_ERROR_MSG, 'read_error', /password/i.test(String(err && err.message)) ? FILE_HINTS.password : '');
+      return;
+    }
+    try {
+      // The first sheet with rows under a header row. Nothing is replaced until one is found: a failed open leaves the open file alone.
+      const next = { wb, name, ext, sheets: [], sheet: 0, headerRow: 0, note: '' };
+      const names = wb.SheetNames;
+      next.sheet = names.findIndex((_, i) => { const s = sheetData(next, i); return s.filled.some(r => r > detectHeaderRow(s)); });
+      if (next.sheet < 0) { showFileError('File has no data rows.', 'no_data_rows'); return; }
+      next.headerRow = detectHeaderRow(sheetData(next, next.sheet));
+      next.note = [next.sheet > 0 ? `Sheet "${names[0]}" was empty; loaded "${names[next.sheet]}".` : '', detectedNote(next)].filter(Boolean).join(' ');
+      book = next;
 
-      const rows = raw.slice(1).filter(row => row.some(cell => cell !== ''));
-      if (!rows.length) { showFileError('File has no data rows.', 'no_data_rows'); return; }
-
-      headers = raw[0].map(h => String(h || '').trim());
-      parsedData = rows;
-
-      const info = document.getElementById('file-info');
-      info.innerHTML = `<i data-lucide="check-circle" class="icon-sm"></i> ${escapeXml(name)} &mdash; ${parsedData.length} rows, ${headers.length} columns`;
       setDemoMode(isSample);
-      info.classList.remove('hidden');
       document.getElementById('step1-actions').classList.remove('hidden');
-      if (window.lucide) window.lucide.createIcons();
-
-      autoMapColumns();
-      openEditor();
+      loadBookRows();
       goToStep(2, undefined, false);
-      if (!returnChosen) { returnChosen = true; track('return_selected', { return_type: getSelectedReturnType(), source: 'default' }); }
+      if (!returnChosen) { returnChosen = true; track('return_selected', { return_type: getSelectedReturnType(), selection_source: 'default' }); }
       track('file_opened', { return_type: getSelectedReturnType(), is_sample: isSampleFile(),
         rows_bucket: rowsBucket(parsedData.length), required_unmapped: unmappedRequired().length });
       tableShown();
     } catch (err) {
-      // err.message can hold the file name or a cell value: never shown, only the scrubbed report leaves
-      showFileError("We couldn't read this file. Check that it is a valid Excel (.xlsx, .xls) or CSV file, then try again.", 'read_error');
+      // Our own code failed on a file SheetJS did read: unexpected. err.message can hold the file name or a cell
+      // value: never shown, only the scrubbed report leaves
+      showFileError(READ_ERROR_MSG, 'read_error');
       reportCrash('parse_crash', err);
     }
 }
@@ -332,14 +489,19 @@ let menuCol = null; // the column whose "⋯" menu is open
 let ignoredOpen = false; // the Ignored columns tray (desktop); always open on a touch screen
 
 function autoMapColumns() {
+  columnMap = mapColumns(headers);
+}
+
+// The selected return's field key -> index in hdrs of the column that fills it (-1 = none), by keyword
+function mapColumns(hdrs) {
   const config = getReturnConfig();
-  columnMap = {};
+  const columnMap = {};
   const usedColumns = new Set();
 
   // Score each (field, column) pair by keyword match length (longer = more specific = better)
   const candidates = [];
   config.fields.forEach(field => {
-    headers.forEach((h, colIdx) => {
+    hdrs.forEach((h, colIdx) => {
       // Keywords match at the start of a word, so "sin" doesn't hit "Business Type"
       const words = ' ' + h.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
       field.autoMatch.forEach(keyword => {
@@ -366,6 +528,7 @@ function autoMapColumns() {
   config.fields.forEach(f => {
     if (!(f.key in columnMap)) columnMap[f.key] = -1;
   });
+  return columnMap;
 }
 
 // A new file or return: first page, all rows, no stale Continue error
@@ -377,6 +540,7 @@ function openEditor() {
   document.getElementById('editor-toast').classList.add('hidden');
   onlyProblems = document.getElementById('editor-only-problems').checked = false;
   document.getElementById('editor-errors').classList.add('hidden');
+  renderSource();
   refreshEditor();
 }
 
@@ -1298,9 +1462,23 @@ function parsePhone(phone) {
 // ============================================================
 // INLINE VALIDATION (sanitizeBN / isValidSIN live in js/validate.js)
 // ============================================================
+// Step 3 fields in form order, with the name each goes by in a message ("Transmitter name is required.")
+const FIELD_NAMES = {
+  'tx-bn': 'Transmitter CRA account number', 'tx-name': 'Transmitter name', 'tx-repid': 'RepID', 'tx-ref': 'Submission reference ID',
+  'tx-lang': 'Language', 'tx-contact': 'Transmitter contact name', 'tx-phone': 'Transmitter phone', 'tx-email': 'Transmitter email',
+  'py-bn': 'Payer account number', 'py-name': 'Payer organization name', 'py-addr': 'Payer address', 'py-city': 'Payer city',
+  'py-prov': 'Payer province', 'py-postal': 'Payer postal code', 'py-contact': 'Payer contact name', 'py-phone': 'Payer phone',
+  't4-dental-code': 'Dental benefit code (Box 45)',
+  't5018-fiscal-day': 'Fiscal period end day', 't5018-fiscal-month': 'Fiscal period end month', 't5018-fiscal-year': 'Fiscal period end year',
+  'nr4-acct': 'Non-resident account number', 'tax-year': 'Taxation year', 'report-type': 'Report type',
+};
+let detailErrors = []; // { id, msg } of every Step 3 field marked bad, for the summary at the top of the step
+
 function clearFieldErrors() {
   document.querySelectorAll('#step-3 .field-error').forEach(el => el.remove());
   document.querySelectorAll('#step-3 .has-error').forEach(el => el.classList.remove('has-error'));
+  detailErrors = [];
+  renderDetailErrors();
   showGenerateErrors([]);
 }
 
@@ -1311,6 +1489,47 @@ function fieldError(id, msg) {
   span.className = 'field-error';
   span.textContent = msg;
   el.closest('.form-group').appendChild(span);
+  detailErrors.push({ id, msg });
+}
+
+// One field is right again (the user fixed it with a button): its mark, its message and its line in the summary go
+function clearFieldError(id) {
+  const el = document.getElementById(id);
+  el.classList.remove('has-error');
+  const group = el.closest('.form-group');
+  if (group) group.querySelectorAll('.field-error').forEach(span => span.remove());
+  detailErrors = detailErrors.filter(e => e.id !== id);
+}
+
+// The summary at the top of Step 3: every bad field, in form order, each a link to its input. Empty = hidden.
+function renderDetailErrors() {
+  const order = Object.keys(FIELD_NAMES);
+  const list = [...detailErrors].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const box = document.getElementById('details-errors');
+  box.innerHTML = list.length
+    ? `<h4>Fix ${list.length} field${list.length === 1 ? '' : 's'} before generating</h4>` +
+      `<ul>${list.map(e => `<li><a href="#${e.id}" onclick="return jumpToField('${e.id}')">${escapeXml(e.msg)}</a></li>`).join('')}</ul>`
+    : '';
+  box.classList.toggle('hidden', !list.length);
+}
+
+// A summary link: scroll to the field and put the cursor in it. false = the browser doesn't also jump to the #id.
+function jumpToField(id) {
+  const el = document.getElementById(id);
+  el.scrollIntoView({ block: 'center' });
+  el.focus({ preventScroll: true });
+  return false;
+}
+
+// "Calendar year (Dec 31)": the T5018 fiscal period ends with the selected tax year
+function setCalendarYearEnd() {
+  const end = { day: '31', month: '12', year: document.getElementById('tax-year').value };
+  for (const [part, value] of Object.entries(end)) {
+    document.getElementById(`t5018-fiscal-${part}`).value = value;
+    clearFieldError(`t5018-fiscal-${part}`);
+  }
+  renderDetailErrors();
+  saveFilingDetails();
 }
 
 // Row-level / data errors shown above the Generate button. Empty list hides the box.
@@ -1332,7 +1551,7 @@ function validateFilingDetails(requiredIds, extraChecks = []) {
   clearFieldErrors();
   const bad = new Set();
   requiredIds.forEach(id => {
-    if (!document.getElementById(id).value.trim()) { fieldError(id, 'Required.'); bad.add(id); }
+    if (!document.getElementById(id).value.trim()) { fieldError(id, `${FIELD_NAMES[id] || 'This field'} is required.`); bad.add(id); }
   });
   // T619: the transmitter account number, the RepID, or both (T619 2027 spec)
   if (!document.getElementById('tx-bn').value.trim() && !document.getElementById('tx-repid').value.trim()) {
@@ -1351,6 +1570,7 @@ function validateFilingDetails(requiredIds, extraChecks = []) {
     const v = document.getElementById(c.id).value;
     if (!bad.has(c.id) && v.trim() && !c.test(v)) { fieldError(c.id, typeof c.msg === 'function' ? c.msg(v) : c.msg); bad.add(c.id); }
   });
+  renderDetailErrors();
   const first = document.querySelector('#step-3 .has-error');
   if (first) first.focus();
   if (bad.size) track('validation_failed', { return_type: getSelectedReturnType(), error_count: bad.size, error_category: 'filing_details',
@@ -1613,17 +1833,36 @@ function checkRequiredColumns() {
   box.innerHTML = unmapped.length
     ? `<h4>Pick a column for ${unmapped.length === 1 ? 'this required field' : `these ${unmapped.length} required fields`} before you continue</h4>` +
       `<ul>${unmapped.map(f => `<li>${escapeXml(f.label)}</li>`).join('')}</ul>` +
-      `<p>Put the column of your file that holds it under that CRA column: move it there with ← and → beside its name, drag it there, or, if it's under Ignored columns, pick the CRA column in its “Use column” menu. If none fits, add that column to your spreadsheet and open it again, or check that ${getSelectedReturnType()} is the right return for this file.</p>`
+      `<p>Put the column of your file that holds it under that CRA column: move it there with ← and → beside its name, drag it there, or, if it's under Ignored columns, pick the CRA column in its “Use column” menu. If none fits, add that column to your spreadsheet and open it again, or check that ${getSelectedReturnType()} is the right return for this file.</p>` +
+      headerRowHint(unmapped)
     : '';
   box.classList.toggle('hidden', !unmapped.length);
   return !unmapped.length;
 }
 
+// Several required fields with no column, and other rows (or sheets) the names could be on: the wrong header row is the likely cause
+function headerRowHint(unmapped) {
+  if (!book || unmapped.length < 2) return '';
+  const sheets = book.wb.SheetNames.length > 1;
+  if (!sheets && headerCandidates(sheetData(book, book.sheet)).length < 2) return '';
+  return `<p><strong>Do the column names in the table look wrong?</strong> Pick the row that holds them under “Header row”${sheets ? ', or another sheet under “Sheet”' : ''}, above the table.</p>`;
+}
+
+// Scrolls to the first required CRA column with no column of the file, and marks it until the table is next drawn
+function flagMissingColumn() {
+  const first = unmappedRequired()[0];
+  const th = first && document.querySelector(`#editor-thead th.ed-slot[data-slot="${first.key}"]`);
+  if (!th) return;
+  th.classList.add('is-flagged');
+  th.scrollIntoView({ block: 'center', inline: 'center' });
+}
+
 // Step 2 "Continue": stop here, not after the user has filled in Step 3, when a required field has no column.
 // Row errors don't block here; Generate blocks on them.
 function continueFromEditor() {
-  if (checkRequiredColumns()) goToStep(3);
-  else track('table_error_state', { ...tableContext(), trigger: 'continue' });
+  if (checkRequiredColumns()) return goToStep(3);
+  track('table_error_state', { ...tableContext(), trigger: 'continue' });
+  flagMissingColumn();
 }
 
 function generateXML() {
@@ -1635,6 +1874,10 @@ function generateXML() {
       clearFieldErrors();
       track('table_error_state', { ...tableContext(), trigger: 'generate' });
       showGenerateErrors(unmapped.map(f => `No column is set to "${f.label}". Move a column under it in Step 2, or check that ${getSelectedReturnType()} is the right return for this file.`));
+      // the fix is in the table: take the user there, to the column that needs one
+      goToStep(2);
+      checkRequiredColumns();
+      flagMissingColumn();
       return;
     }
     config.generateXML();
@@ -2265,7 +2508,7 @@ function reportContext() {
 function analyticsFieldAllowlist() {
   return new Set([
     ...Object.values(RETURN_TYPES).flatMap(rt => rt.fields.map(f => f.key)),
-    ...SAVED_FIELDS, 't5018-fiscal-day', 't5018-fiscal-month', 't5018-fiscal-year',
+    ...SAVED_FIELDS,
     'ignore', 'full_name', // Step 2 editor choices that aren't a single column key
   ]);
 }
@@ -2421,7 +2664,8 @@ document.addEventListener('DOMContentLoaded', () => {
 const SAVED_FIELDS = [
   'tx-bn','tx-repid','tx-name','tx-ref','tx-lang','tx-contact','tx-phone','tx-email',
   'py-bn','py-name','py-addr','py-city','py-prov','py-postal','py-contact','py-phone',
-  't4-dental-code','nr4-acct'
+  't4-dental-code','nr4-acct',
+  't5018-fiscal-day','t5018-fiscal-month','t5018-fiscal-year'
 ];
 const STORAGE_KEY = 'taxxml_filing_details';
 
@@ -2429,9 +2673,15 @@ function saveFilingDetails() {
   const data = {};
   SAVED_FIELDS.forEach(id => {
     const el = document.getElementById(id);
-    if (el && !isDemoValue(id, el.value)) data[id] = el.value;
+    if (el && !isDemoValue(id, el.value) && !isDefaultFiscalYear(id, el.value)) data[id] = el.value;
   });
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+// The T5018 fiscal year the page starts on is this season's default, not the user's choice: left unsaved, so the
+// next season starts on its own year. A year the user changed is saved with the day and month.
+function isDefaultFiscalYear(id, value) {
+  return id === 't5018-fiscal-year' && String(value) === String(defaultTaxYear(new Date()));
 }
 
 function restoreFilingDetails() {
@@ -2469,6 +2719,7 @@ function restoreFilingDetails() {
 
 function clearFilingDetails() {
   track('start_fresh', {});
+  showFileError('');
   localStorage.removeItem(STORAGE_KEY);
   const notice = document.getElementById('restore-notice');
   if (notice) notice.remove();
@@ -2476,6 +2727,8 @@ function clearFilingDetails() {
     const el = document.getElementById(id);
     if (el) el.value = el.options ? el.options[0].value : ''; // selects go back to their first (default) option
   });
+  document.getElementById('t5018-fiscal-year').value = defaultTaxYear(new Date());
+  clearFieldErrors();
   suggestSubmissionRef();
 }
 

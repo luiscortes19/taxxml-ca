@@ -82,15 +82,34 @@ const csv = s => Buffer.from(s);
   app.heroPicks[1].click();                            // T5018
   app.el('return-type').value = 'NR4';
   app.el('return-type').dispatchEvent(new app.ctx.Event('change'));
-  assert.deepStrictEqual(named('return_selected'), [{ return_type: 'T5018', source: 'hero' }, { return_type: 'NR4', source: 'dropdown' }]);
+  assert.deepStrictEqual(named('return_selected'), [{ return_type: 'T5018', selection_source: 'hero' }, { return_type: 'NR4', selection_source: 'dropdown' }]);
   app.loadFile('x.csv', csv('Recipient Name,Foreign Tax ID,Gross Income\r\nA,1,1\r\n'));
   assert.strictEqual(named('return_selected').length, 2, 'an explicit choice means no default event');
+}
+{ // GA4 reserves `source` for the traffic source: return_selected sends selection_source, never source
+  for (const search of ['', '?return=NR4']) {
+    const { app, named } = funnel('T4', { search });
+    app.heroPicks[0].click();
+    app.el('return-type').dispatchEvent(new app.ctx.Event('change'));
+    const fresh = funnel('T4');
+    fresh.app.loadFile('t4.csv', csv('Last Name,SIN,Employment Income\r\nDoe,046454286,1\r\n'));
+    const sent = [...named('return_selected'), ...fresh.named('return_selected')];
+    assert(sent.length >= 3, JSON.stringify(sent));
+    for (const p of sent) {
+      assert(/^(default|hero|dropdown|landing)$/.test(p.selection_source), JSON.stringify(p));
+      assert(!('source' in p), `return_selected must not send source: ${JSON.stringify(p)}`);
+    }
+  }
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+  assert(!/track\('return_selected',[^)]*[{,]\s*source\b/.test(src), 'app.js: no source param on return_selected');
+  const privacy = fs.readFileSync(path.join(__dirname, '..', 'privacy.html'), 'utf8');
+  assert(privacy.includes('<code>selection_source</code>') && !privacy.includes('<code>source</code>'), 'privacy.html documents selection_source');
 }
 { // return_selected.source 'default': a file opened with the preselected return, once, before file_opened
   const { app, events, named } = funnel('T4');
   app.loadFile('t4.csv', csv('Last Name,SIN,Employment Income\r\nDoe,046454286,1\r\n'));
   app.loadFile('t4.csv', csv('Last Name,SIN,Employment Income\r\nDoe,046454286,1\r\n'));
-  assert.deepStrictEqual(named('return_selected'), [{ return_type: 'T4', source: 'default' }]);
+  assert.deepStrictEqual(named('return_selected'), [{ return_type: 'T4', selection_source: 'default' }]);
   const order = events.map(e => e[0]);
   assert(order.indexOf('return_selected') < order.indexOf('file_opened'), order.join());
 }
@@ -222,7 +241,7 @@ const csv = s => Buffer.from(s);
                    'picker_opened', 'generate_clicked', 'app_error', 'column_remapped', 'cell_edited',
                    'table_shown', 'table_error_state', 'table_exited', 'row_deleted', 'table_menu_opened', 'table_help_opened', 'table_hscroll'])
     assert(names.has(n), `expected ${n} in ${[...names]}`);
-  const ALLOWED = { return_type: /^(T4|T1204|T5018|NR4)$/, source: /^(default|hero|dropdown|landing)$/, step: /^[1-4]$/, error_count: /^\d+$/,
+  const ALLOWED = { return_type: /^(T4|T1204|T5018|NR4)$/, selection_source: /^(default|hero|dropdown|landing)$/, step: /^[1-4]$/, error_count: /^\d+$/,
                     error_category: /^(filing_details|row_data|unsupported_type|no_data_rows|read_error)$/,
                     first_error_field: /^[a-z0-9_-]+$/, direction: /^(forward|back|reset)$/,
                     error_kind: /^(js_error|xml_generate_failed|parse_crash)$/,

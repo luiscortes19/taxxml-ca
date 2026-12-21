@@ -268,10 +268,12 @@ for (const endpoint of [URL_, undefined]) {
     for (const row of app.run('parsedData')) for (const cell of row) if (String(cell).length >= 3) assert(!JSON.stringify(posts[0]).includes(String(cell)), `cell ${cell}`);
   } else assert.deepStrictEqual(posts, []);
 }
-{ // unexpected parse throw (the read_error path): fixed friendly sentence, file_parse_error stays, parse_crash reported
+{ // unexpected throw in our own code after SheetJS read the file (the read_error path): fixed friendly sentence,
+  // file_parse_error stays, parse_crash reported. A file SheetJS can't read is not a crash: tests/file-errors.test.js.
   const { app, posts, named } = wired(URL_);
-  app.ctx.XLSX = { read: () => { throw new Error('corrupt secret-payroll.xlsx at row Jane Doe 046454286'); } };
-  app.loadFile('secret-payroll.xlsx', Buffer.from('x'));
+  const real = require('xlsx');
+  app.ctx.XLSX = { ...real, utils: { ...real.utils, sheet_to_json: () => { throw new Error('corrupt secret-payroll.xlsx at row Jane Doe 046454286'); } } };
+  app.loadFile('secret-payroll.xlsx', real.write(real.utils.book_new(real.utils.aoa_to_sheet([['Last Name'], ['Doe']])), { type: 'buffer', bookType: 'xlsx' }));
   const msg = app.els['file-error'].textContent;
   assert.strictEqual(msg, "We couldn't read this file. Check that it is a valid Excel (.xlsx, .xls) or CSV file, then try again.");
   assert.deepStrictEqual(named('file_parse_error'), [{ return_type: 'T4', error_category: 'read_error' }]);
@@ -284,12 +286,13 @@ for (const endpoint of [URL_, undefined]) {
   const { app, posts, named } = wired(URL_);
   app.loadFile('secret-payroll.pdf', Buffer.from('x'));                         // unsupported_type
   app.loadFile('empty.csv', Buffer.from('Last Name,SIN\r\n'));                  // no_data_rows
+  app.loadFile('locked.xlsx', Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(50, 1)])); // read_error: a file SheetJS can't read
   app.loadFile('t4.csv', Buffer.from('Last Name,SIN,Employment Income\r\nDoe,46454286,1\r\n'));
   app.setDetails({ 'tx-name': '' });
   app.generate();                                                               // validation_failed (filing_details)
   app.setDetails();
   app.generate();                                                               // validation_failed (row_data)
-  assert.deepStrictEqual(named('file_parse_error').map(p => p.error_category), ['unsupported_type', 'no_data_rows']);
+  assert.deepStrictEqual(named('file_parse_error').map(p => p.error_category), ['unsupported_type', 'no_data_rows', 'read_error']);
   assert.strictEqual(named('validation_failed').length, 2);
   assert.deepStrictEqual(named('app_error'), []);
   assert.deepStrictEqual(posts, []);
