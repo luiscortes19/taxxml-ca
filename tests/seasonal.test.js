@@ -173,21 +173,21 @@ for (const [search, rt, source] of [
   assert.strictEqual(app.el('return-type').value, rt, search);
   assert.strictEqual(app.el('sample-link').href, `templates/${rt}_Sample.csv`, search);
   // landing fires on page load; default only fires lazily before the first file_opened (not a pageview count)
-  assert.deepStrictEqual(selected(), source === 'landing' ? [{ return_type: rt, source }] : [], search);
+  assert.deepStrictEqual(selected(), source === 'landing' ? [{ return_type: rt, selection_source: source }] : [], search);
   app.loadFile('x.csv', Buffer.from('A,B\r\n1,2\r\n'));
-  assert.deepStrictEqual(selected(), [{ return_type: rt, source }], `${search}: exactly one return_selected after a file opens`);
+  assert.deepStrictEqual(selected(), [{ return_type: rt, selection_source: source }], `${search}: exactly one return_selected after a file opens`);
 }
 { // hero picker and Step 1 dropdown
   const { app, selected } = events({});
   app.heroPicks.find(b => b.dataset.return === 'T5018').click();
   app.el('return-type').value = 'NR4';
   app.el('return-type').dispatchEvent({ type: 'change' });
-  assert.deepStrictEqual(selected(), [{ return_type: 'T5018', source: 'hero' }, { return_type: 'NR4', source: 'dropdown' }]);
+  assert.deepStrictEqual(selected(), [{ return_type: 'T5018', selection_source: 'hero' }, { return_type: 'NR4', selection_source: 'dropdown' }]);
   assert.strictEqual(app.el('sample-link').href, 'templates/NR4_Sample.csv');
 }
 { // privacy page documents the source param and its values
   const privacy = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
-  for (const s of ['source', 'default', 'hero', 'dropdown', 'landing']) assert(privacy.includes(`<code>${s}</code>`), `privacy.html names ${s}`);
+  for (const s of ['selection_source', 'default', 'hero', 'dropdown', 'landing']) assert(privacy.includes(`<code>${s}</code>`), `privacy.html names ${s}`);
   assert(/RepID/.test(privacy), 'privacy.html lists the saved RepID');
 }
 

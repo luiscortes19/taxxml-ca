@@ -162,14 +162,14 @@ function resetAll() {
 // ============================================================
 let returnChosen = false; // false until the visitor picks a return; a file opened before that used the preselected one
 
-// source: how the return was chosen, for GA4: 'landing' (page load from a guide page) | 'hero' | 'dropdown'.
+// source: how the return was chosen, sent to GA4 as selection_source (GA4 keeps `source` for the traffic source): 'landing' (page load from a guide page) | 'hero' | 'dropdown'.
 // 'default' is sent lazily by handleFile instead, so return_selected never doubles as a pageview count.
 function onReturnTypeChange(source) {
   const rt = getSelectedReturnType();
   const config = RETURN_TYPES[rt];
   if (source) { // page load without ?return= sets up the UI silently
     returnChosen = true;
-    track('return_selected', { return_type: rt, source });
+    track('return_selected', { return_type: rt, selection_source: source });
   }
   suggestSubmissionRef();
 
@@ -306,7 +306,7 @@ function openWorkbook(buffer, name, ext, isSample) {
       autoMapColumns();
       openEditor();
       goToStep(2, undefined, false);
-      if (!returnChosen) { returnChosen = true; track('return_selected', { return_type: getSelectedReturnType(), source: 'default' }); }
+      if (!returnChosen) { returnChosen = true; track('return_selected', { return_type: getSelectedReturnType(), selection_source: 'default' }); }
       track('file_opened', { return_type: getSelectedReturnType(), is_sample: isSampleFile(),
         rows_bucket: rowsBucket(parsedData.length), required_unmapped: unmappedRequired().length });
       tableShown();
