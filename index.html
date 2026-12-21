@@ -132,7 +132,7 @@
     <div class="wizard-step" id="step-1">
       <div class="card">
         <h3>Open your spreadsheet</h3>
-        <p>Open the .xlsx or .csv file with your T4 payroll data.</p>
+        <p>Open the Excel, ODS, CSV or TSV file with your T4 payroll data.</p>
         <p class="return-summary">Return: <strong id="return-current">T4 — Statement of Remuneration Paid</strong> <button type="button" class="link-btn" onclick="showReturnSelect()">Change</button></p>
         <div class="form-group step1-return hidden" id="return-select-group">
           <label for="return-type">Return Type</label>
@@ -146,9 +146,9 @@
         <div id="needs" class="needs"></div>
         <div class="dropzone" id="dropzone">
           <div class="dropzone-icon"><i data-lucide="file-spreadsheet"></i></div>
-          <div class="dropzone-text">Drop your .xlsx or .csv file here</div>
+          <div class="dropzone-text">Drop your Excel, ODS, CSV or TSV file here</div>
           <div class="dropzone-sub">or click to choose a file. It stays on this computer.</div>
-          <input type="file" id="file-input" accept=".xlsx,.xls,.csv" hidden>
+          <input type="file" id="file-input" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.tsv" hidden>
         </div>
         <p class="sample-line"><button type="button" class="btn btn-ghost" id="try-sample" data-cta="sample_try" onclick="loadSample(getSelectedReturnType(), 'home')">No file handy? Try it with sample data</button></p>
         <p class="sample-line">Not sure how to lay out your columns? <a href="templates/T4_Sample.csv" download id="sample-link">Download the T4 sample spreadsheet</a></p>

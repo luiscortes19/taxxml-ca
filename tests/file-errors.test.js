@@ -3,7 +3,7 @@
 const assert = require('assert');
 const { createApp, XLSX } = require('./harness');
 
-const READ_ERROR = "We couldn't read this file. Check that it is a valid Excel (.xlsx, .xls) or CSV file, then try again.";
+const READ_ERROR = "We couldn't read this file. Check that it is a valid Excel, ODS, CSV or TSV file, then try again.";
 
 // A fresh app that records GA4 events and every reportCrash call
 function setup(returnType = 'T4', opts = {}) {
@@ -136,7 +136,6 @@ const path = require('path');
 const { ROOT } = require('./harness');
 const HINTS = {
   numbers: 'In Apple Numbers, go to File > Export To > Excel or CSV.',
-  ods: 'In LibreOffice Calc, use Save As and choose .xlsx or .csv.',
   password: 'Remove the password in Excel and save the file again.',
   pdfXml: 'Export your payroll or contractor data as .xlsx or .csv instead of uploading a PDF or XML file.',
 };
@@ -154,7 +153,6 @@ for (const [what, name, bytes, category, wantHint] of [
   ['unknown extension', 'notes.txt', Buffer.from('hello'), 'unsupported_type', ''],
   ['Apple Numbers', 'Payroll.numbers', Buffer.from('x'), 'unsupported_type', HINTS.numbers],
   ['Apple Numbers, upper case', 'PAYROLL.NUMBERS', Buffer.from('x'), 'unsupported_type', HINTS.numbers],
-  ['OpenDocument', 'payroll.ods', Buffer.from('x'), 'unsupported_type', HINTS.ods],
   ['.pdf', 'slips.pdf', PDF, 'unsupported_type', HINTS.pdfXml],
   ['.xml', 'T4_submission.xml', Buffer.from(CRA_XML), 'unsupported_type', HINTS.pdfXml],
   ['PDF under .xlsx', 'slips.xlsx', PDF, 'unsupported_type', HINTS.pdfXml],
