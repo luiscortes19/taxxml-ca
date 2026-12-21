@@ -269,10 +269,16 @@ const FILE_HINTS = {
 };
 const EXT_HINTS = { numbers: FILE_HINTS.numbers, pdf: FILE_HINTS.pdfXml, xml: FILE_HINTS.pdfXml };
 
+// file_ext sent with file_parse_error: only these extensions, else 'other' (or 'none'). Never the file name.
+const FILE_EXT_ALLOWLIST = ['pdf', 'xml', 'doc', 'docx', 'rtf', 'txt', 'pages', 'key', 'zip', 'json', 'html', 'png', 'jpg', 'jpeg',
+                            'csv', 'tsv', 'xls', 'xlsx', 'xlsm', 'xlsb', 'ods', 'numbers'];
+const fileExtOf = name => (/\.([^.]+)$/.exec(name || '') || [, ''])[1].toLowerCase(); // '' = no extension
+const fileExtBucket = ext => (!ext ? 'none' : FILE_EXT_ALLOWLIST.includes(ext) ? ext : 'other');
+
 // Shows a Step 1 file error with its ways forward (#file-recovery); showFileError('') clears both.
-// hint: one of FILE_HINTS, when we know the cause.
-function showFileError(msg, category, hint) {
-  if (category) track('file_parse_error', { return_type: getSelectedReturnType(), error_category: category });
+// hint: one of FILE_HINTS, when we know the cause. ext: the file's extension ('' or omitted = no file).
+function showFileError(msg, category, hint, ext) {
+  if (category) track('file_parse_error', { return_type: getSelectedReturnType(), error_category: category, file_ext: fileExtBucket(ext) });
   const el = document.getElementById('file-error');
   el.textContent = msg;
   el.classList.toggle('hidden', !msg);
@@ -306,16 +312,16 @@ const isText = ext => ext === 'csv' || ext === 'tsv'; // decoded by csvText, eve
 
 function handleFile(file) {
   showFileError('');
-  const ext = file.name.split('.').pop().toLowerCase();
+  const ext = fileExtOf(file.name);
   if (!ACCEPTED_EXTS.includes(ext)) {
-    showFileError('Please upload an Excel, ODS, CSV or TSV file.', 'unsupported_type', Object.hasOwn(EXT_HINTS, ext) ? EXT_HINTS[ext] : '');
+    showFileError('Please upload an Excel, ODS, CSV or TSV file.', 'unsupported_type', Object.hasOwn(EXT_HINTS, ext) ? EXT_HINTS[ext] : '', ext);
     return;
   }
 
   const reader = new FileReader();
   reader.onload = e => openWorkbook(e.target.result, file.name, ext, false);
   // The browser couldn't read the file (moved, deleted, no permission): the user's to fix, not a crash
-  reader.onerror = () => showFileError("We couldn't open this file from your computer. Check that it still exists and isn't open in another program, then try again.", 'read_error');
+  reader.onerror = () => showFileError("We couldn't open this file from your computer. Check that it still exists and isn't open in another program, then try again.", 'read_error', '', ext);
   reader.readAsArrayBuffer(file);
 }
 
@@ -439,7 +445,7 @@ function openWorkbook(buffer, name, ext, isSample) {
     const bytes = new Uint8Array(buffer);
     const kind = sniffNonSpreadsheet(bytes);
     if (kind) {
-      showFileError(`This is ${kind === 'PDF' ? 'a PDF' : 'an XML'} file, not a spreadsheet. Open the Excel, ODS, CSV or TSV file that holds your rows.`, 'unsupported_type', FILE_HINTS.pdfXml);
+      showFileError(`This is ${kind === 'PDF' ? 'a PDF' : 'an XML'} file, not a spreadsheet. Open the Excel, ODS, CSV or TSV file that holds your rows.`, 'unsupported_type', FILE_HINTS.pdfXml, ext);
       return;
     }
     let wb;
@@ -448,7 +454,7 @@ function openWorkbook(buffer, name, ext, isSample) {
       wb = text !== null ? XLSX.read(text, { type: 'string' }) : XLSX.read(buffer, { type: 'array' });
     } catch (err) {
       // SheetJS couldn't read it: password-protected, corrupt, or not a spreadsheet at all. A bad file, not a bug of ours.
-      showFileError(READ_ERROR_MSG, 'read_error', /password/i.test(String(err && err.message)) ? FILE_HINTS.password : '');
+      showFileError(READ_ERROR_MSG, 'read_error', /password/i.test(String(err && err.message)) ? FILE_HINTS.password : '', ext);
       return;
     }
     try {
@@ -456,7 +462,7 @@ function openWorkbook(buffer, name, ext, isSample) {
       const next = { wb, name, ext, sheets: [], sheet: 0, headerRow: 0, note: '' };
       const names = wb.SheetNames;
       next.sheet = names.findIndex((_, i) => { const s = sheetData(next, i); return s.filled.some(r => r > detectHeaderRow(s)); });
-      if (next.sheet < 0) { showFileError('File has no data rows.', 'no_data_rows'); return; }
+      if (next.sheet < 0) { showFileError('File has no data rows.', 'no_data_rows', '', ext); return; }
       next.headerRow = detectHeaderRow(sheetData(next, next.sheet));
       next.note = [next.sheet > 0 ? `Sheet "${names[0]}" was empty; loaded "${names[next.sheet]}".` : '', detectedNote(next)].filter(Boolean).join(' ');
       book = next;
@@ -472,7 +478,7 @@ function openWorkbook(buffer, name, ext, isSample) {
     } catch (err) {
       // Our own code failed on a file SheetJS did read: unexpected. err.message can hold the file name or a cell
       // value: never shown, only the scrubbed report leaves
-      showFileError(READ_ERROR_MSG, 'read_error');
+      showFileError(READ_ERROR_MSG, 'read_error', '', ext);
       reportCrash('parse_crash', err);
     }
 }

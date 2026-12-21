@@ -114,7 +114,7 @@ for (const [what, name, bytes, word] of [
   const { app, crashes, categories, msg, named } = setup('NR4');
   app.ctx.FileReader = class { readAsArrayBuffer() { this.error = new Error('NotReadableError: secret-payroll.xlsx'); this.onerror({ target: this }); } };
   app.loadFile('secret-payroll.xlsx', Buffer.from('x'));
-  assert.deepStrictEqual(named('file_parse_error'), [{ return_type: 'NR4', error_category: 'read_error' }]);
+  assert.deepStrictEqual(named('file_parse_error'), [{ return_type: 'NR4', error_category: 'read_error', file_ext: 'xlsx' }]);
   assert.deepStrictEqual(crashes, [], 'a file the browser cannot read is not a crash');
   assert(/couldn't (read|open) this file/i.test(msg()) && !msg().includes('secret-payroll'), msg());
   assert(!app.el('file-error').classList.contains('hidden'));

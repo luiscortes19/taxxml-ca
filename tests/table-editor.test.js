@@ -30,7 +30,7 @@ for (const [name, bytes] of [['empty.csv', Buffer.alloc(0)], ['header.csv', csv(
   a.loadFile(name, bytes);
   assert(/no data rows/i.test(a.el('file-error').textContent), `${name}: ${a.el('file-error').textContent}`);
   assert.notStrictEqual(a.run('currentStep'), 2, `${name}: stays on Step 1`);
-  assert.deepStrictEqual(a.named('file_parse_error'), [{ return_type: 'T4', error_category: 'no_data_rows' }]);
+  assert.deepStrictEqual(a.named('file_parse_error'), [{ return_type: 'T4', error_category: 'no_data_rows', file_ext: 'csv' }]);
 }
 
 // ---- one row: a real table under a fixed header of CRA columns; every source column appears exactly once ----

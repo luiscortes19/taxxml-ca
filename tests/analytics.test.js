@@ -188,9 +188,9 @@ const csv = s => Buffer.from(s);
   app.ctx.XLSX = { read: () => { throw new Error('corrupt payroll.xlsx'); } };
   app.loadFile('broken.xlsx', csv('x'));
   assert.deepStrictEqual(named('file_parse_error'), [
-    { return_type: 'T1204', error_category: 'unsupported_type' },
-    { return_type: 'T1204', error_category: 'no_data_rows' },
-    { return_type: 'T1204', error_category: 'read_error' },
+    { return_type: 'T1204', error_category: 'unsupported_type', file_ext: 'pdf' },
+    { return_type: 'T1204', error_category: 'no_data_rows', file_ext: 'csv' },
+    { return_type: 'T1204', error_category: 'read_error', file_ext: 'xlsx' },
   ]);
 }
 { // Start fresh button
@@ -243,6 +243,7 @@ const csv = s => Buffer.from(s);
     assert(names.has(n), `expected ${n} in ${[...names]}`);
   const ALLOWED = { return_type: /^(T4|T1204|T5018|NR4)$/, selection_source: /^(default|hero|dropdown|landing)$/, step: /^[1-4]$/, error_count: /^\d+$/,
                     error_category: /^(filing_details|row_data|unsupported_type|no_data_rows|read_error)$/,
+                    file_ext: /^(pdf|xml|doc|docx|rtf|txt|pages|key|zip|json|html|png|jpg|jpeg|csv|tsv|xls|xlsx|xlsm|xlsb|ods|numbers|other|none)$/,
                     first_error_field: /^[a-z0-9_-]+$/, direction: /^(forward|back|reset)$/,
                     error_kind: /^(js_error|xml_generate_failed|parse_crash)$/,
                     is_sample: /^(true|false)$/, rows_bucket: /^(0|1|2-5|6-20|21-100|100\+)$/, required_unmapped: /^\d$/,
